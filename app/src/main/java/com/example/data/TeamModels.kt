@@ -13,6 +13,10 @@ const val BADGE_MEMBER = "member"
 const val VISIBILITY_GLOBAL = "global"
 const val VISIBILITY_BANNED = "banned"
 
+enum class TeamPeriod {
+    TODAY, WEEKLY, MONTHLY
+}
+
 @Keep
 @IgnoreExtraProperties
 data class PublicProfile(
@@ -36,19 +40,61 @@ data class PublicProfile(
     val isOwnerRole: Boolean get() = badge == BADGE_OWNER
     val isAdminRole: Boolean get() = badge == BADGE_ADMIN
 
-    fun studySecondsForDate(dateIso: String, todayIso: String, nowMillis: Long): Long {
-        val baseLogged = if (dateIso == todayStudyDate) {
+    /** Live elapsed seconds for the current running focus session (0 if not studying). */
+    fun liveSessionSeconds(nowMillis: Long): Long {
+        if (!studying || activeSessionStartMillis == null || banned) return 0L
+        return ((nowMillis - activeSessionStartMillis) / 1000L).coerceIn(0L, 86_400L)
+    }
+
+    /** Live seconds attributable to [todayIso] from the active running session. */
+    fun liveTodayPortionSeconds(todayIso: String, nowMillis: Long): Long {
+        if (!studying || activeSessionStartMillis == null || banned) return 0L
+        val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
+        val effectiveStart = maxOf(activeSessionStartMillis, todayStartMs)
+        return ((nowMillis - effectiveStart) / 1000L).coerceIn(0L, 86_400L)
+    }
+
+    fun loggedSecondsForDate(dateIso: String): Long {
+        return if (dateIso == todayStudyDate) {
             maxOf(todayStudySeconds, recentDailySeconds[dateIso] ?: 0L)
         } else {
             recentDailySeconds[dateIso] ?: 0L
         }
-        if (dateIso == todayIso && studying && activeSessionStartMillis != null && !banned) {
-            val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
-            val effectiveStart = maxOf(activeSessionStartMillis, todayStartMs)
-            val liveSec = ((nowMillis - effectiveStart) / 1000L).coerceIn(0L, 86_400L)
-            return baseLogged + liveSec
+    }
+
+    fun studySecondsForDate(dateIso: String, todayIso: String, nowMillis: Long): Long {
+        val baseLogged = loggedSecondsForDate(dateIso)
+        return if (dateIso == todayIso) {
+            baseLogged + liveTodayPortionSeconds(todayIso, nowMillis)
+        } else {
+            baseLogged
         }
-        return baseLogged
+    }
+
+    /** Computes total study seconds for Today, Calendar Week (Mon–Sun), or Calendar Month, including real-time countup. */
+    fun studySecondsForPeriod(
+        period: TeamPeriod,
+        selectedDateIso: String,
+        todayIso: String,
+        nowMillis: Long
+    ): Long {
+        return when (period) {
+            TeamPeriod.TODAY -> studySecondsForDate(selectedDateIso, todayIso, nowMillis)
+            TeamPeriod.WEEKLY -> {
+                val weekStart = LocalDay.weekStartIso(todayIso)
+                val weekDays = LocalDay.weekDaysIso(weekStart)
+                weekDays.sumOf { day -> studySecondsForDate(day, todayIso, nowMillis) }
+            }
+            TeamPeriod.MONTHLY -> {
+                val monthPrefix = todayIso.take(8) // "YYYY-MM-"
+                val allMonthDates = buildSet {
+                    recentDailySeconds.keys.forEach { if (it.startsWith(monthPrefix)) add(it) }
+                    if (todayStudyDate.startsWith(monthPrefix)) add(todayStudyDate)
+                    if (todayIso.startsWith(monthPrefix)) add(todayIso)
+                }
+                allMonthDates.sumOf { day -> studySecondsForDate(day, todayIso, nowMillis) }
+            }
+        }
     }
 
     fun initialLetter(): String {

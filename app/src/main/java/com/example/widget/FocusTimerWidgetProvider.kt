@@ -15,10 +15,12 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.ActiveTimerRepository
 import com.example.data.LocalDay
+import com.example.data.TeamsRepository
 import com.example.data.TickCloudRepository
 import com.example.timer.FocusTimerService
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,24 +64,48 @@ class FocusTimerWidgetProvider : AppWidgetProvider() {
                         val endMs = System.currentTimeMillis()
                         timerRepo.clear()
                         FocusTimerService.stopSilent(appContext)
-                        if (!uid.isNullOrBlank() && endMs - startMs >= 1000L) {
+                        if (!uid.isNullOrBlank()) {
                             val todayIso = LocalDay.studyDateForMillis(endMs)
-                            val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
-                            val addedTodaySec = max(0L, (endMs - max(startMs, todayStartMs)) / 1000L)
-                            timerRepo.addLoggedSecondsForToday(todayIso, addedTodaySec)
-                            TickCloudRepository(appContext).logFocusSession(
+                            if (endMs - startMs >= 1000L) {
+                                val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
+                                val addedTodaySec = max(0L, (endMs - max(startMs, todayStartMs)) / 1000L)
+                                timerRepo.addLoggedSecondsForToday(todayIso, addedTodaySec)
+                                TickCloudRepository(appContext).logFocusSession(
+                                    userId = uid,
+                                    startTimeMillis = startMs,
+                                    endTimeMillis = endMs,
+                                    label = appContext.getString(R.string.timer_default_session_label),
+                                    note = "",
+                                    manual = false
+                                )
+                            }
+                            val updatedState = timerRepo.getCurrentState()
+                            val firestore = FirebaseFirestore.getInstance(
+                                appContext.getString(R.string.firestore_database_id)
+                            )
+                            TeamsRepository(firestore).syncLiveWidgetStatus(
                                 userId = uid,
-                                startTimeMillis = startMs,
-                                endTimeMillis = endMs,
-                                label = appContext.getString(R.string.timer_default_session_label),
-                                note = "",
-                                manual = false
+                                studying = false,
+                                activeSessionStartMillis = null,
+                                todayStudyDate = todayIso,
+                                todayStudySeconds = updatedState.loggedSecondsFor(todayIso)
                             )
                         }
                     } else if (!signedInUid.isNullOrBlank()) {
                         val nowMs = System.currentTimeMillis()
+                        val todayIso = LocalDay.studyDateForMillis(nowMs)
                         timerRepo.setRunning(signedInUid, nowMs)
                         FocusTimerService.start(appContext, nowMs)
+                        val firestore = FirebaseFirestore.getInstance(
+                            appContext.getString(R.string.firestore_database_id)
+                        )
+                        TeamsRepository(firestore).syncLiveWidgetStatus(
+                            userId = signedInUid,
+                            studying = true,
+                            activeSessionStartMillis = nowMs,
+                            todayStudyDate = todayIso,
+                            todayStudySeconds = active.loggedSecondsFor(todayIso)
+                        )
                     } else {
                         // Not signed in yet: launch app so user can sign in with Google
                         val launchIntent = Intent(appContext, MainActivity::class.java).apply {

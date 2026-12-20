@@ -192,7 +192,7 @@ class TeamsRepository(
             require(uid == userId)
             val boundedRecent = recentDailySeconds.entries
                 .sortedByDescending { it.key }
-                .take(7)
+                .take(35)
                 .associate { it.key to it.value.coerceIn(0L, 86_400L) }
 
             val updates = mutableMapOf<String, Any>(
@@ -209,6 +209,35 @@ class TeamsRepository(
             throw e
         } catch (e: Exception) {
             // Silently ignore if profile doesn't exist yet or user is banned
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Lightweight live-status sync used when toggling the timer from the 2x1 home screen widget. */
+    suspend fun syncLiveWidgetStatus(
+        userId: String,
+        studying: Boolean,
+        activeSessionStartMillis: Long?,
+        todayStudyDate: String,
+        todayStudySeconds: Long
+    ): Result<Unit> {
+        val path = "publicProfiles/$userId"
+        return try {
+            val uid = requireSignedInUid()
+            require(uid == userId)
+            val updates = mutableMapOf<String, Any>(
+                "studying" to studying,
+                "activeSessionStartMillis" to (activeSessionStartMillis ?: FieldValue.delete()),
+                "todayStudyDate" to todayStudyDate,
+                "todayStudySeconds" to todayStudySeconds.coerceIn(0L, 86_400L),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            publicProfiles.document(userId).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
@@ -355,6 +384,41 @@ class TeamsRepository(
             teamsCollection.document(teamId).update(
                 mapOf(
                     "memberUids" to FieldValue.arrayRemove(targetUid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTeamDetails(
+        teamId: String,
+        name: String,
+        description: String
+    ): Result<Unit> {
+        val path = "teams/$teamId"
+        return try {
+            requireSignedInUid()
+            val nameRes = ContentModerationValidator.validateTeamName(name)
+            if (nameRes is ContentModerationValidator.ValidationResult.Invalid) {
+                return Result.failure(IllegalArgumentException(nameRes.reason))
+            }
+            val descRes = ContentModerationValidator.validateTeamDescription(description)
+            if (descRes is ContentModerationValidator.ValidationResult.Invalid) {
+                return Result.failure(IllegalArgumentException(descRes.reason))
+            }
+            val cleanName = (nameRes as ContentModerationValidator.ValidationResult.Valid).cleaned
+            val cleanDesc = (descRes as ContentModerationValidator.ValidationResult.Valid).cleaned
+
+            teamsCollection.document(teamId).update(
+                mapOf(
+                    "name" to cleanName,
+                    "description" to cleanDesc,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

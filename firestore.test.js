@@ -310,6 +310,22 @@ test("Custom Teams & Invites: atomic create, exact-key join, non-member isolatio
   // Bob can now list his teams using whereArrayContains
   await assertSucceeds(bobDb.collection("teams").where("memberUids", "array-contains", BOB_UID).get());
 
+  // Alice (creator) can edit her team's name and description; Bob (non-creator member) cannot
+  await assertSucceeds(
+    aliceDb.collection("teams").doc("team_cs101").update({
+      name: "CS Finals Group",
+      description: "Daily 5 AM accountability",
+      updatedAt: nowPast(800),
+    })
+  );
+  await assertFails(
+    bobDb.collection("teams").doc("team_cs101").update({
+      name: "Hijacked Team",
+      description: "Nope",
+      updatedAt: nowPast(700),
+    })
+  );
+
   // Bob cannot kick Alice or delete Alice's team
   await assertFails(bobDb.collection("teams").doc("team_cs101").delete());
 
@@ -326,4 +342,31 @@ test("Custom Teams & Invites: atomic create, exact-key join, non-member isolatio
   delBatch.delete(ownerDb.collection("teams").doc("team_cs101"));
   delBatch.delete(ownerDb.collection("teamInvites").doc("CS2026"));
   await assertSucceeds(delBatch.commit());
+});
+
+// 6. Rolling 35-day study map bound (supports Weekly + Monthly leaderboards, rejects >35 keys)
+test("PublicProfiles: recentDailySeconds allows 35 daily entries and rejects 36", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  await assertSucceeds(
+    aliceDb.collection("publicProfiles").doc(ALICE_UID).set(makePublicProfile(ALICE_UID, { displayName: "Alice" }))
+  );
+
+  const map35 = {};
+  for (let i = 1; i <= 35; i++) {
+    map35[`2026-11-${String(i).padStart(2, "0")}`] = 1800;
+  }
+  await assertSucceeds(
+    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
+      recentDailySeconds: map35,
+      updatedAt: nowPast(500),
+    })
+  );
+
+  const map36 = { ...map35, "2026-12-36": 1800 };
+  await assertFails(
+    aliceDb.collection("publicProfiles").doc(ALICE_UID).update({
+      recentDailySeconds: map36,
+      updatedAt: nowPast(300),
+    })
+  );
 });

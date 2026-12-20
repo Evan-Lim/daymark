@@ -379,4 +379,41 @@ object LocalDay {
         val elapsedHours = ((millis - start) / TimeUnit.HOURS.toMillis(1)).toInt()
         return elapsedHours.coerceIn(0, 23)
     }
+
+    /** Returns the Monday ISO date ("yyyy-MM-dd") for the calendar week containing [isoDate]. */
+    fun weekStartIso(isoDate: String): String {
+        val cal = parseToNoonCalendar(isoDate)
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
+        val offsetToMonday = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
+        cal.add(Calendar.DAY_OF_YEAR, offsetToMonday)
+        return SimpleDateFormat(ISO_PATTERN, Locale.US).format(cal.time)
+    }
+
+    /** Returns the 7 ISO dates [Mon, Tue, Wed, Thu, Fri, Sat, Sun] starting from [weekStartMondayIso]. */
+    fun weekDaysIso(weekStartMondayIso: String): List<String> {
+        return (0..6).map { offset -> plusDays(weekStartMondayIso, offset) }
+    }
+
+    /** Formats a Mon–Sun range cleanly, e.g., "Dec 14 – Dec 20" or "Dec 29 – Jan 4". */
+    fun formatWeekRangeLabel(weekStartMondayIso: String): String {
+        val startCal = parseToNoonCalendar(weekStartMondayIso)
+        val endIso = plusDays(weekStartMondayIso, 6)
+        val endCal = parseToNoonCalendar(endIso)
+        val fmt = SimpleDateFormat("MMM d", Locale.getDefault())
+        return "${fmt.format(startCal.time)} – ${fmt.format(endCal.time)}"
+    }
+
+    /** Compact live session duration pill text: "04:12" under 1h, "1:04:12" at 1h+. */
+    fun formatLiveSessionPill(totalSeconds: Long): String {
+        val safe = max(0L, totalSeconds)
+        val hours = safe / 3600L
+        val minutes = (safe % 3600L) / 60L
+        val seconds = safe % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
 }
+

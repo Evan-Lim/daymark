@@ -124,7 +124,7 @@ service cloud.firestore {
              (!('activeSessionStartMillis' in data) || data.activeSessionStartMillis == null || (data.activeSessionStartMillis is int && data.activeSessionStartMillis > 0)) &&
              isValidIsoDate(data.todayStudyDate) &&
              data.todayStudySeconds is int && data.todayStudySeconds >= 0 && data.todayStudySeconds <= 86400 &&
-             data.recentDailySeconds is map && data.recentDailySeconds.size() <= 7 &&
+             data.recentDailySeconds is map && data.recentDailySeconds.size() <= 35 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }

@@ -9,6 +9,7 @@ import com.example.data.GLOBAL_TEAM_ID
 import com.example.data.LocalDay
 import com.example.data.PublicProfile
 import com.example.data.StudyTeam
+import com.example.data.TeamPeriod
 import com.example.data.TeamsRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -41,6 +42,7 @@ data class TeamsUiState(
     val bannedMembers: List<PublicProfile> = emptyList(),
     val allTeamsForAdmin: List<StudyTeam> = emptyList(),
     val selectedTeamId: String? = null,
+    val selectedPeriod: TeamPeriod = TeamPeriod.TODAY,
     val selectedDateIso: String = LocalDay.today(),
     val todayIso: String = LocalDay.today(),
     val nowMillis: Long = System.currentTimeMillis(),
@@ -68,13 +70,20 @@ data class TeamsUiState(
             val uidSet = team?.memberUids?.toSet() ?: emptySet()
             globalMembers.filter { it.uid in uidSet }
         }
+        val includeLiveTiebreak = selectedPeriod != TeamPeriod.TODAY || selectedDateIso == todayIso
         return base.sortedWith(
             compareByDescending<PublicProfile> {
-                it.studySecondsForDate(selectedDateIso, todayIso, nowMillis)
+                it.studySecondsForPeriod(selectedPeriod, selectedDateIso, todayIso, nowMillis)
             }.thenByDescending {
-                selectedDateIso == todayIso && it.studying
+                includeLiveTiebreak && it.studying && !it.banned
             }.thenBy { it.displayName.lowercase() }
         )
+    }
+
+    fun leaderSecondsForTeam(teamId: String): Long {
+        return membersForTeam(teamId).maxOfOrNull {
+            it.studySecondsForPeriod(selectedPeriod, selectedDateIso, todayIso, nowMillis)
+        } ?: 0L
     }
 
     fun activeStudiersCount(teamId: String): Int {
@@ -94,6 +103,7 @@ class TeamsViewModel(
         userEmail.equals(APP_OWNER_EMAIL, ignoreCase = true) && isEmailVerified
 
     private val _selectedTeamId = MutableStateFlow<String?>(null)
+    private val _selectedPeriod = MutableStateFlow(TeamPeriod.TODAY)
     private val _selectedDateIso = MutableStateFlow(LocalDay.today())
     private val _isBusy = MutableStateFlow(false)
     private val _feedbackMessage = MutableStateFlow<String?>(null)
@@ -155,9 +165,13 @@ class TeamsViewModel(
         val allTeams: List<StudyTeam>
     )
 
-    private data class InteractionState(
+    private data class NavigationState(
         val selectedTeamId: String?,
-        val selectedDateIso: String,
+        val selectedPeriod: TeamPeriod,
+        val selectedDateIso: String
+    )
+
+    private data class FeedbackState(
         val isBusy: Boolean,
         val feedback: String?,
         val error: String?
@@ -180,22 +194,29 @@ class TeamsViewModel(
         AdminStreams(isAdmin, banned, allTeams)
     }
 
-    private val interactionFlow = combine(
+    private val navigationFlow = combine(
         _selectedTeamId,
-        _selectedDateIso,
+        _selectedPeriod,
+        _selectedDateIso
+    ) { teamId, period, dateIso ->
+        NavigationState(teamId, period, dateIso)
+    }
+
+    private val feedbackFlow = combine(
         _isBusy,
         _feedbackMessage,
         _errorMessage
-    ) { teamId, dateIso, busy, feedback, error ->
-        InteractionState(teamId, dateIso, busy, feedback, error)
+    ) { busy, feedback, error ->
+        FeedbackState(busy, feedback, error)
     }
 
     val uiState: StateFlow<TeamsUiState> = combine(
         coreStreamsFlow,
         adminStreamsFlow,
-        interactionFlow,
+        navigationFlow,
+        feedbackFlow,
         tickerFlow
-    ) { core, admin, ui, nowMs ->
+    ) { core, admin, nav, fb, nowMs ->
         val todayIso = LocalDay.studyDateForMillis(nowMs)
         TeamsUiState(
             currentUserId = currentUserId,
@@ -207,13 +228,14 @@ class TeamsViewModel(
             activeAdmins = core.activeAdmins,
             bannedMembers = admin.bannedMembers,
             allTeamsForAdmin = admin.allTeams,
-            selectedTeamId = ui.selectedTeamId,
-            selectedDateIso = ui.selectedDateIso,
+            selectedTeamId = nav.selectedTeamId,
+            selectedPeriod = nav.selectedPeriod,
+            selectedDateIso = nav.selectedDateIso,
             todayIso = todayIso,
             nowMillis = nowMs,
-            isBusy = ui.isBusy,
-            feedbackMessage = ui.feedback,
-            errorMessage = ui.error
+            isBusy = fb.isBusy,
+            feedbackMessage = fb.feedback,
+            errorMessage = fb.error
         )
     }.stateIn(
         scope = viewModelScope,
@@ -260,11 +282,19 @@ class TeamsViewModel(
 
     fun openTeam(teamId: String) {
         _selectedTeamId.value = teamId
+        _selectedPeriod.value = TeamPeriod.TODAY
         _selectedDateIso.value = LocalDay.today()
     }
 
     fun closeTeamDetail() {
         _selectedTeamId.value = null
+    }
+
+    fun setPeriod(period: TeamPeriod) {
+        _selectedPeriod.value = period
+        if (period == TeamPeriod.TODAY) {
+            _selectedDateIso.value = LocalDay.today()
+        }
     }
 
     fun stepSelectedDate(deltaDays: Int) {
@@ -315,6 +345,27 @@ class TeamsViewModel(
             }.onFailure { err ->
                 _errorMessage.value = err.message ?: "Unable to create team"
             }
+            _isBusy.value = false
+        }
+    }
+
+    fun updateTeamDetails(
+        teamId: String,
+        name: String,
+        description: String,
+        onUpdated: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _errorMessage.value = null
+            repository.updateTeamDetails(teamId, name, description)
+                .onSuccess {
+                    _feedbackMessage.value = "Team updated"
+                    onUpdated()
+                }
+                .onFailure { err ->
+                    _errorMessage.value = err.message ?: "Unable to update team"
+                }
             _isBusy.value = false
         }
     }

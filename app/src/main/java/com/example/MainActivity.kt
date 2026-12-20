@@ -271,14 +271,14 @@ private fun AuthenticatedTickApp(
     val vmQuickAdd by viewModel.openQuickAddRequest.collectAsStateWithLifecycle()
     val pendingInviteCode by pendingTeamInviteFlow.collectAsStateWithLifecycle()
 
-    // Sync live focus status & 7-day study totals to public profile (never tasks, exams, or email)
+    // Sync live focus status & 35-day study totals to public profile (never tasks, exams, or email)
     LaunchedEffect(
         uiState.isLoaded,
         uiState.isStudying,
         uiState.activeSessionStartMillis,
         uiState.todayIso,
         uiState.loggedTodaySeconds,
-        uiState.recentSevenDayTotals
+        uiState.recentDailyTotals
     ) {
         if (uiState.isLoaded) {
             teamsViewModel.syncMyStudyStatus(
@@ -286,7 +286,7 @@ private fun AuthenticatedTickApp(
                 activeSessionStartMillis = uiState.activeSessionStartMillis,
                 todayStudyDate = uiState.todayIso,
                 loggedTodaySeconds = uiState.loggedTodaySeconds,
-                recentDailySeconds = uiState.recentSevenDayTotals
+                recentDailySeconds = uiState.recentDailyTotals
             )
         }
     }
@@ -445,6 +445,8 @@ private fun AuthenticatedTickApp(
                                         uiState = uiState,
                                         onSelectDate = viewModel::selectDate,
                                         onStepMonth = viewModel::stepMonth,
+                                        onSelectStatsPeriod = viewModel::setStatsPeriod,
+                                        onStepWeek = viewModel::stepWeek,
                                         onOpenTimelineForSelectedDate = { activeTab = TickTab.TIMELINE }
                                     )
                                 }
@@ -469,6 +471,7 @@ private fun AuthenticatedTickApp(
                                         onConsumePendingInvite = onConsumeTeamInvite,
                                         onOpenTeam = teamsViewModel::openTeam,
                                         onCloseTeamDetail = teamsViewModel::closeTeamDetail,
+                                        onSelectPeriod = teamsViewModel::setPeriod,
                                         onStepDate = teamsViewModel::stepSelectedDate,
                                         onJumpToToday = teamsViewModel::jumpSelectedDateToToday,
                                         onUpdateProfile = { name, bio, done ->
@@ -476,6 +479,9 @@ private fun AuthenticatedTickApp(
                                         },
                                         onCreateTeam = { name, desc, done ->
                                             teamsViewModel.createCustomTeam(name, desc) { done() }
+                                        },
+                                        onUpdateTeamDetails = { teamId, name, desc, done ->
+                                            teamsViewModel.updateTeamDetails(teamId, name, desc, done)
                                         },
                                         onJoinTeam = { code, done ->
                                             teamsViewModel.joinTeamByInvite(code, done)

@@ -83,7 +83,7 @@
         "activeSessionStartMillis": { "type": "integer", "description": "Optional epoch millis when live focus session started." },
         "todayStudyDate": { "type": "string", "description": "5:00 AM-anchored study date (YYYY-MM-DD) for todayStudySeconds." },
         "todayStudySeconds": { "type": "integer", "description": "Logged focus seconds for todayStudyDate." },
-        "recentDailySeconds": { "type": "object", "description": "Bounded map (max 7 entries) of recent YYYY-MM-DD study totals in seconds." },
+        "recentDailySeconds": { "type": "object", "description": "Bounded map (max 35 entries) of recent YYYY-MM-DD study totals in seconds for Daily, Weekly, and Monthly Team views." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },

@@ -81,6 +81,11 @@ sealed interface TimelineEntry {
     ) : TimelineEntry
 }
 
+enum class StatsPeriod {
+    MONTHLY,
+    WEEKLY
+}
+
 data class TickUiState(
     val userId: String = "",
     val todayIso: String = LocalDay.today(),
@@ -93,7 +98,7 @@ data class TickUiState(
     val currentSessionSeconds: Long = 0L,
     val loggedTodaySeconds: Long = 0L,
     val totalStudiedTodaySeconds: Long = 0L,
-    val recentSevenDayTotals: Map<String, Long> = emptyMap(),
+    val recentDailyTotals: Map<String, Long> = emptyMap(),
     val overdueTasks: List<OverdueCloudTaskItem> = emptyList(),
     val todayTasks: List<CloudTask> = emptyList(),
     val upcomingTasks: List<CloudTask> = emptyList(),
@@ -104,13 +109,19 @@ data class TickUiState(
     val pastExams: List<CloudExam> = emptyList(),
     val closestExam: CloudExam? = null,
     val closestExamBadge: String? = null,
+    val statsPeriod: StatsPeriod = StatsPeriod.MONTHLY,
     val selectedMonthYear: Pair<Int, Int> = run {
         val (y, m, _) = LocalDay.parseYmd(LocalDay.today())
         y to m
     },
+    val selectedWeekStartIso: String = LocalDay.weekStartIso(LocalDay.today()),
     val selectedDateIso: String = LocalDay.today(),
     val monthDailyTotals: Map<String, Long> = emptyMap(),
     val monthTotalSeconds: Long = 0L,
+    val weekDailyTotals: List<Pair<String, Long>> = emptyList(),
+    val weekTotalSeconds: Long = 0L,
+    val weekDailyAverageSeconds: Long = 0L,
+    val weekBestDaySeconds: Long = 0L,
     val selectedDayStats: DayStatistics = DayStatistics(
         dateIso = LocalDay.today(),
         formattedDate = LocalDay.formatShortDayHeader(LocalDay.today()),
@@ -147,6 +158,8 @@ class TickViewModel(
     private val _selectedMonthYear = MutableStateFlow(
         LocalDay.parseYmd(LocalDay.today()).let { (y, m, _) -> y to m }
     )
+    private val _selectedWeekStartIso = MutableStateFlow(LocalDay.weekStartIso(LocalDay.today()))
+    private val _statsPeriod = MutableStateFlow(StatsPeriod.MONTHLY)
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _openQuickAddRequest = MutableStateFlow(false)
     val openQuickAddRequest: StateFlow<Boolean> = _openQuickAddRequest.asStateFlow()
@@ -244,13 +257,28 @@ class TickViewModel(
         CoreSnapshot(cloud, timerState, prefs, nowMillis)
     }
 
-    val uiState: StateFlow<TickUiState> = combine(
-        coreFlow,
+    private data class SelectionSnapshot(
+        val selectedDateIso: String,
+        val selectedMonthYear: Pair<Int, Int>,
+        val selectedWeekStartIso: String,
+        val statsPeriod: StatsPeriod
+    )
+
+    private val selectionFlow = combine(
         _selectedDateIso,
         _selectedMonthYear,
+        _selectedWeekStartIso,
+        _statsPeriod
+    ) { selectedDateIso, selectedMonthYear, selectedWeekStartIso, statsPeriod ->
+        SelectionSnapshot(selectedDateIso, selectedMonthYear, selectedWeekStartIso, statsPeriod)
+    }
+
+    val uiState: StateFlow<TickUiState> = combine(
+        coreFlow,
+        selectionFlow,
         _errorMessage
-    ) { core, selectedDateIso, selectedMonthYear, errorMsg ->
-        buildUiState(core, selectedDateIso, selectedMonthYear, errorMsg)
+    ) { core, selection, errorMsg ->
+        buildUiState(core, selection, errorMsg)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -278,10 +306,13 @@ class TickViewModel(
 
     private fun buildUiState(
         core: CoreSnapshot,
-        selectedDateIso: String,
-        selectedMonthYear: Pair<Int, Int>,
+        selection: SelectionSnapshot,
         errorMsg: String?
     ): TickUiState {
+        val selectedDateIso = selection.selectedDateIso
+        val selectedMonthYear = selection.selectedMonthYear
+        val selectedWeekStartIso = selection.selectedWeekStartIso
+        val statsPeriod = selection.statsPeriod
         val tasks = core.cloud.tasks
         val sessions = core.cloud.sessions
         val exams = core.cloud.exams
@@ -308,11 +339,12 @@ class TickViewModel(
             .sumOf { it.durationSeconds }
         val totalTodaySec = loggedTodaySec + liveTodaySec
 
-        val recentSevenDates = (0..6).map { offset -> LocalDay.plusDays(todayIso, -offset) }.toSet()
-        val recentSevenMap = mutableMapOf<String, Long>()
+        // 35-day rolling daily totals synced to PublicProfile for Today / Weekly / Monthly leaderboards
+        val recent35Dates = (0..34).map { offset -> LocalDay.plusDays(todayIso, -offset) }.toSet()
+        val recentDailyMap = mutableMapOf<String, Long>()
         for (sess in sessions) {
-            if (sess.studyDate in recentSevenDates) {
-                recentSevenMap[sess.studyDate] = (recentSevenMap[sess.studyDate] ?: 0L) + sess.durationSeconds
+            if (sess.studyDate in recent35Dates) {
+                recentDailyMap[sess.studyDate] = (recentDailyMap[sess.studyDate] ?: 0L) + sess.durationSeconds
             }
         }
 
@@ -382,6 +414,28 @@ class TickViewModel(
         }
         val monthTotalSec = dailyTotalsMap.values.sum()
 
+        // Weekly Mon–Sun totals (5:00 AM study-day anchored)
+        val weekDays = LocalDay.weekDaysIso(selectedWeekStartIso)
+        val weekDaySet = weekDays.toSet()
+        val weekMap = mutableMapOf<String, Long>()
+        for (session in sessions) {
+            if (session.studyDate in weekDaySet) {
+                weekMap[session.studyDate] = (weekMap[session.studyDate] ?: 0L) + session.durationSeconds
+            }
+        }
+        if (liveTodaySec > 0L && todayIso in weekDaySet) {
+            weekMap[todayIso] = (weekMap[todayIso] ?: 0L) + liveTodaySec
+        }
+        val weekDailyTotals = weekDays.map { iso -> iso to (weekMap[iso] ?: 0L) }
+        val weekTotalSec = weekDailyTotals.sumOf { it.second }
+        val elapsedDaysInWeek = if (todayIso in weekDaySet) {
+            (LocalDay.daysBetween(selectedWeekStartIso, todayIso) + 1).coerceIn(1, 7)
+        } else {
+            7
+        }
+        val weekDailyAvgSec = if (elapsedDaysInWeek > 0) weekTotalSec / elapsedDaysInWeek else 0L
+        val weekBestDaySec = weekDailyTotals.maxOfOrNull { it.second } ?: 0L
+
         // Selected day detailed stats
         val daySessions = sessions
             .filter { it.studyDate == selectedDateIso }
@@ -448,7 +502,7 @@ class TickViewModel(
             currentSessionSeconds = currentSessionSec,
             loggedTodaySeconds = loggedTodaySec,
             totalStudiedTodaySeconds = totalTodaySec,
-            recentSevenDayTotals = recentSevenMap,
+            recentDailyTotals = recentDailyMap,
             overdueTasks = overdue,
             todayTasks = todayActive,
             upcomingTasks = upcoming,
@@ -459,10 +513,16 @@ class TickViewModel(
             pastExams = pastExams,
             closestExam = closestExam,
             closestExamBadge = closestExamBadge,
+            statsPeriod = statsPeriod,
             selectedMonthYear = selectedMonthYear,
+            selectedWeekStartIso = selectedWeekStartIso,
             selectedDateIso = selectedDateIso,
             monthDailyTotals = dailyTotalsMap,
             monthTotalSeconds = monthTotalSec,
+            weekDailyTotals = weekDailyTotals,
+            weekTotalSeconds = weekTotalSec,
+            weekDailyAverageSeconds = weekDailyAvgSec,
+            weekBestDaySeconds = weekBestDaySec,
             selectedDayStats = selectedStats,
             timelineEntries = timelineEntries,
             reminderPrefs = core.prefs,
@@ -648,6 +708,28 @@ class TickViewModel(
         _selectedDateIso.value = isoDate
         val (y, m, _) = LocalDay.parseYmd(isoDate)
         _selectedMonthYear.value = y to m
+        _selectedWeekStartIso.value = LocalDay.weekStartIso(isoDate)
+    }
+
+    fun setStatsPeriod(period: StatsPeriod) {
+        _statsPeriod.value = period
+        if (period == StatsPeriod.WEEKLY) {
+            _selectedWeekStartIso.value = LocalDay.weekStartIso(_selectedDateIso.value)
+        }
+    }
+
+    fun stepWeek(deltaWeeks: Int) {
+        val nextMonday = LocalDay.plusDays(_selectedWeekStartIso.value, deltaWeeks * 7)
+        _selectedWeekStartIso.value = nextMonday
+        val currentSelected = _selectedDateIso.value
+        val nextWeekDays = LocalDay.weekDaysIso(nextMonday)
+        if (currentSelected !in nextWeekDays) {
+            val todayIso = LocalDay.today()
+            val targetDate = if (todayIso in nextWeekDays) todayIso else nextMonday
+            _selectedDateIso.value = targetDate
+            val (y, m, _) = LocalDay.parseYmd(targetDate)
+            _selectedMonthYear.value = y to m
+        }
     }
 
     fun stepSelectedDate(deltaDays: Int) {

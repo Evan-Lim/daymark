@@ -24,12 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -140,6 +142,7 @@ fun MemberProfileSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (member.studying && !member.banned) {
+                            val liveSession = member.liveSessionSeconds(nowMillis)
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
@@ -147,7 +150,7 @@ fun MemberProfileSheet(
                                     .background(MaterialTheme.colorScheme.primary)
                             )
                             Text(
-                                text = "Studying · ${LocalDay.formatDurationHms(todaySec)}",
+                                text = "Live ${LocalDay.formatLiveSessionPill(liveSession)} · Today ${LocalDay.formatDurationHms(todaySec)}",
                                 fontFamily = JetBrainsMonoFamily,
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -661,8 +664,10 @@ fun TeamInviteSheet(
     team: StudyTeam,
     currentUserId: String,
     isAdmin: Boolean,
+    isBusy: Boolean,
     onDismiss: () -> Unit,
     onCopiedFeedback: () -> Unit,
+    onUpdateTeamDetails: (String, String, String, () -> Unit) -> Unit,
     onLeaveTeam: (String) -> Unit,
     onDeleteTeam: (StudyTeam) -> Unit
 ) {
@@ -670,6 +675,12 @@ fun TeamInviteSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val inviteLink = team.inviteLink()
     val isCreator = team.creatorUid == currentUserId
+    val canEditTeam = isCreator || isAdmin
+
+    var isEditing by remember(team.id) { mutableStateOf(false) }
+    var editedName by remember(team.id, team.name) { mutableStateOf(team.name) }
+    var editedDesc by remember(team.id, team.description) { mutableStateOf(team.description) }
+    var editError by remember(team.id) { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -685,18 +696,152 @@ fun TeamInviteSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp)
         ) {
-            Text(
-                text = team.name,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (team.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            if (isEditing && canEditTeam) {
                 Text(
-                    text = team.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = stringResource(R.string.teams_edit_details),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = {
+                        if (it.length <= ContentModerationValidator.MAX_TEAM_NAME) {
+                            editedName = it
+                            editError = null
+                        }
+                    },
+                    label = { Text(stringResource(R.string.teams_create_name_hint)) },
+                    singleLine = true,
+                    supportingText = { Text("${editedName.trim().length}/${ContentModerationValidator.MAX_TEAM_NAME}") },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_team_name_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = editedDesc,
+                    onValueChange = {
+                        if (it.length <= ContentModerationValidator.MAX_TEAM_DESC) {
+                            editedDesc = it
+                            editError = null
+                        }
+                    },
+                    label = { Text(stringResource(R.string.teams_create_desc_hint)) },
+                    singleLine = true,
+                    supportingText = { Text("${editedDesc.trim().length}/${ContentModerationValidator.MAX_TEAM_DESC}") },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_team_desc_input")
+                )
+
+                if (editError != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = editError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            editedName = team.name
+                            editedDesc = team.description
+                            editError = null
+                            isEditing = false
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("cancel_edit_team_button")
+                    ) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+
+                    Button(
+                        onClick = {
+                            val nameRes = ContentModerationValidator.validateTeamName(editedName)
+                            if (nameRes is ContentModerationValidator.ValidationResult.Invalid) {
+                                editError = nameRes.reason
+                                return@Button
+                            }
+                            val descRes = ContentModerationValidator.validateTeamDescription(editedDesc)
+                            if (descRes is ContentModerationValidator.ValidationResult.Invalid) {
+                                editError = descRes.reason
+                                return@Button
+                            }
+                            onUpdateTeamDetails(team.id, editedName, editedDesc) {
+                                isEditing = false
+                            }
+                        },
+                        enabled = !isBusy,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("save_team_details_button")
+                    ) {
+                        Text(stringResource(R.string.teams_save_details))
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = team.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (team.description.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = team.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (canEditTeam) {
+                        IconButton(
+                            onClick = {
+                                editedName = team.name
+                                editedDesc = team.description
+                                editError = null
+                                isEditing = true
+                            },
+                            modifier = Modifier.testTag("edit_team_details_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = stringResource(R.string.teams_edit_details),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))

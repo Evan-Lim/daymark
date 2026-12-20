@@ -45,6 +45,13 @@
     <string name="stats_sessions_count">Sessions</string>
     <string name="stats_tasks_completed">Tasks done</string>
     <string name="stats_no_activity">No focus logged on this day</string>
+    <string name="stats_week_total">Week total</string>
+    <string name="stats_daily_avg">Daily avg</string>
+    <string name="stats_best_day">Best day</string>
+    <string name="period_today">Today</string>
+    <string name="period_weekly">Weekly</string>
+    <string name="period_monthly">Monthly</string>
+    <string name="period_reset_hint">5 AM reset</string>
 
     <!-- Timeline -->
     <string name="timeline_add_session">Log session</string>
@@ -164,14 +171,14 @@
     <!-- Teams & Profiles -->
     <string name="tab_teams">Teams</string>
     <string name="teams_title">Teams</string>
-    <string name="teams_global_name">tick.sh Global</string>
+    <string name="teams_global_name">Leaderboard</string>
     <string name="teams_global_subtitle">All active tick.sh members</string>
     <string name="teams_my_section">Your Teams</string>
     <string name="teams_empty_custom">No custom teams yet. Create a study group or join one with an invite link or code.</string>
     <string name="teams_create_or_join_desc">Create or join team</string>
     <string name="teams_edit_profile_desc">Edit public profile</string>
     <string name="teams_admin_panel_desc">Admin moderation panel</string>
-    <string name="teams_share_invite_desc">Team invite link</string>
+    <string name="teams_share_invite_desc">Team invite &amp; settings</string>
     <string name="teams_join_tab">Join</string>
     <string name="teams_create_tab">Create</string>
     <string name="teams_join_hint">Paste invite link or 6-char code</string>
@@ -179,6 +186,8 @@
     <string name="teams_create_name_hint">Team name</string>
     <string name="teams_create_desc_hint">Short description (optional)</string>
     <string name="teams_create_button">Create team</string>
+    <string name="teams_edit_details">Edit team</string>
+    <string name="teams_save_details">Save team</string>
     <string name="teams_copy_link">Copy link</string>
     <string name="teams_share_link">Share invite</string>
     <string name="teams_leave_button">Leave team</string>

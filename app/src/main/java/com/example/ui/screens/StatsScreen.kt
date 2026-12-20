@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.LocalDay
 import com.example.ui.DayStatistics
+import com.example.ui.StatsPeriod
 import com.example.ui.TickUiState
 import com.example.ui.theme.DarkHeatmapLevel0
 import com.example.ui.theme.DarkHeatmapLevel1
@@ -79,11 +80,20 @@ fun StatsScreen(
     uiState: TickUiState,
     onSelectDate: (String) -> Unit,
     onStepMonth: (Int) -> Unit,
+    onSelectStatsPeriod: (StatsPeriod) -> Unit,
+    onStepWeek: (Int) -> Unit,
     onOpenTimelineForSelectedDate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val (year, month) = uiState.selectedMonthYear
     val monthCells = remember(year, month) { LocalDay.buildMonthGrid(year, month) }
+    val todayMonthYear = remember(uiState.todayIso) {
+        LocalDay.parseYmd(uiState.todayIso).let { (y, m, _) -> y to m }
+    }
+    val todayWeekStart = remember(uiState.todayIso) { LocalDay.weekStartIso(uiState.todayIso) }
+    val showTodayJump = uiState.selectedDateIso != uiState.todayIso ||
+        (uiState.statsPeriod == StatsPeriod.MONTHLY && uiState.selectedMonthYear != todayMonthYear) ||
+        (uiState.statsPeriod == StatsPeriod.WEEKLY && uiState.selectedWeekStartIso != todayWeekStart)
 
     Box(
         modifier = modifier
@@ -115,7 +125,7 @@ fun StatsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
-                    if (uiState.selectedDateIso != uiState.todayIso) {
+                    if (showTodayJump) {
                         TextButton(
                             onClick = { onSelectDate(uiState.todayIso) },
                             modifier = Modifier.testTag("stats_jump_today_button")
@@ -130,18 +140,41 @@ fun StatsScreen(
                 }
             }
 
-            item(key = "monthly_calendar_card") {
-                MonthlyHeatmapCard(
-                    year = year,
-                    month = month,
-                    cells = monthCells,
-                    dailyTotals = uiState.monthDailyTotals,
-                    monthTotalSeconds = uiState.monthTotalSeconds,
-                    todayIso = uiState.todayIso,
-                    selectedDateIso = uiState.selectedDateIso,
-                    onSelectDate = onSelectDate,
-                    onStepMonth = onStepMonth
+            item(key = "stats_period_toggle") {
+                StatsPeriodSegmentedRow(
+                    selectedPeriod = uiState.statsPeriod,
+                    onSelectPeriod = onSelectStatsPeriod
                 )
+            }
+
+            if (uiState.statsPeriod == StatsPeriod.MONTHLY) {
+                item(key = "monthly_calendar_card") {
+                    MonthlyHeatmapCard(
+                        year = year,
+                        month = month,
+                        cells = monthCells,
+                        dailyTotals = uiState.monthDailyTotals,
+                        monthTotalSeconds = uiState.monthTotalSeconds,
+                        todayIso = uiState.todayIso,
+                        selectedDateIso = uiState.selectedDateIso,
+                        onSelectDate = onSelectDate,
+                        onStepMonth = onStepMonth
+                    )
+                }
+            } else {
+                item(key = "weekly_focus_card") {
+                    WeeklyFocusCard(
+                        weekStartIso = uiState.selectedWeekStartIso,
+                        weekDailyTotals = uiState.weekDailyTotals,
+                        weekTotalSeconds = uiState.weekTotalSeconds,
+                        weekDailyAverageSeconds = uiState.weekDailyAverageSeconds,
+                        weekBestDaySeconds = uiState.weekBestDaySeconds,
+                        todayIso = uiState.todayIso,
+                        selectedDateIso = uiState.selectedDateIso,
+                        onSelectDate = onSelectDate,
+                        onStepWeek = onStepWeek
+                    )
+                }
             }
 
             item(key = "selected_day_summary") {
@@ -157,6 +190,331 @@ fun StatsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StatsPeriodSegmentedRow(
+    selectedPeriod: StatsPeriod,
+    onSelectPeriod: (StatsPeriod) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            listOf(
+                StatsPeriod.MONTHLY to Pair(stringResource(R.string.period_monthly), "stats_period_monthly"),
+                StatsPeriod.WEEKLY to Pair(stringResource(R.string.period_weekly), "stats_period_weekly")
+            ).forEach { (period, labelAndTag) ->
+                val isSelected = selectedPeriod == period
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent
+                        )
+                        .clickable { onSelectPeriod(period) }
+                        .testTag(labelAndTag.second),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = labelAndTag.first,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyFocusCard(
+    weekStartIso: String,
+    weekDailyTotals: List<Pair<String, Long>>,
+    weekTotalSeconds: Long,
+    weekDailyAverageSeconds: Long,
+    weekBestDaySeconds: Long,
+    todayIso: String,
+    selectedDateIso: String,
+    onSelectDate: (String) -> Unit,
+    onStepWeek: (Int) -> Unit
+) {
+    val isDark = LocalIsDarkFocusTheme.current
+    val trackColor = if (isDark) DarkHeatmapLevel0 else HeatmapLevel0
+    val maxSeconds = remember(weekDailyTotals) {
+        (weekDailyTotals.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(3600L)
+    }
+
+    val durationTextStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 9.5.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val dayNumStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 10.5.sp,
+        lineHeight = 12.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("stats_weekly_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                IconButton(
+                    onClick = { onStepWeek(-1) },
+                    modifier = Modifier.testTag("stats_prev_week_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.action_prev_period),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Text(
+                    text = LocalDay.formatWeekRangeLabel(weekStartIso),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .widthIn(min = 136.dp)
+                        .testTag("stats_week_label")
+                )
+
+                IconButton(
+                    onClick = { onStepWeek(1) },
+                    modifier = Modifier.testTag("stats_next_week_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = stringResource(R.string.action_next_period),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 3-metric weekly summary strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_week_total),
+                    value = LocalDay.formatMonthlyTotal(weekTotalSeconds),
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_daily_avg),
+                    value = LocalDay.formatMonthlyTotal(weekDailyAverageSeconds),
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_best_day),
+                    value = LocalDay.formatMonthlyTotal(weekBestDaySeconds),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Interactive 7-day Mon–Sun bar chart (tap any day to inspect below)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                weekDailyTotals.forEachIndexed { idx, (isoDate, seconds) ->
+                    val isSelected = isoDate == selectedDateIso
+                    val isToday = isoDate == todayIso
+                    val dayOfMonth = LocalDay.parseYmd(isoDate).third
+                    val fraction = if (seconds > 0L) {
+                        (seconds.toFloat() / maxSeconds.toFloat()).coerceIn(0.06f, 1f)
+                    } else {
+                        0f
+                    }
+                    val colShape = RoundedCornerShape(5.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(colShape)
+                            .then(
+                                if (isSelected) {
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                        .border(1.25.dp, MaterialTheme.colorScheme.primary, colShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable { onSelectDate(isoDate) }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                            .testTag("weekly_bar_$isoDate"),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (seconds > 0L) {
+                            Text(
+                                text = LocalDay.formatCompactHm(seconds),
+                                style = durationTextStyle.copy(
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(11.dp))
+                        }
+
+                        Spacer(modifier = Modifier.height(5.dp))
+
+                        // Vertical bar container
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(84.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(trackColor),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            if (fraction > 0f) {
+                                val barHeightDp = (84f * fraction).dp.coerceAtLeast(4.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(barHeightDp)
+                                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                                        .background(
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                            }
+                                        )
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = WEEKDAY_LABELS.getOrElse(idx) { "" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1
+                        )
+
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        if (isToday) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(MaterialTheme.colorScheme.onSurface)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = dayOfMonth.toString(),
+                                    style = dayNumStyle.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.surface
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = dayOfMonth.toString(),
+                                style = dayNumStyle.copy(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklySummaryMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
     }
 }
 
