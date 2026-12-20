@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated tick.sh user profile supporting multi-user isolation and future social features.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Display name from Google account." },
+        "email": { "type": "string", "description": "Private email address (owner-only)." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL." },
+        "dailyResetHour": { "type": "integer", "description": "Daily study reset hour (5 = 5:00 AM)." },
+        "totalFocusSeconds": { "type": "integer", "description": "Lifetime accumulated focus seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "displayName", "dailyResetHour", "totalFocusSeconds", "createdAt", "updatedAt"]
+    },
+    "CloudTask": {
+      "title": "CloudTask",
+      "description": "User-scoped task with configurable due date (defaulting to current 5AM study day) and optional reminder.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID matching parent userId." },
+        "title": { "type": "string", "description": "Task title." },
+        "note": { "type": "string", "description": "Optional supporting note." },
+        "dueDate": { "type": "string", "description": "Study due date in YYYY-MM-DD format." },
+        "completed": { "type": "boolean", "description": "Whether the task is checked off." },
+        "completedAtMillis": { "type": "integer", "description": "Optional epoch millis when completed." },
+        "completedDate": { "type": "string", "description": "Optional study date (YYYY-MM-DD) when completed." },
+        "reminderTimeMillis": { "type": "integer", "description": "Optional epoch millis for local reminder notification." },
+        "createdAtMillis": { "type": "integer", "description": "Client creation epoch millis for stable sorting." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "note", "dueDate", "completed", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Logged focus timer session anchored to a 5:00 AM study day for statistics and timeline.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID matching parent userId." },
+        "studyDate": { "type": "string", "description": "5:00 AM-anchored study date in YYYY-MM-DD format." },
+        "startTimeMillis": { "type": "integer", "description": "Session start epoch millis." },
+        "endTimeMillis": { "type": "integer", "description": "Session end epoch millis." },
+        "durationSeconds": { "type": "integer", "description": "Positive session duration in seconds." },
+        "label": { "type": "string", "description": "Optional editable label (defaults to Focus session)." },
+        "note": { "type": "string", "description": "Optional note for timeline details." },
+        "manual": { "type": "boolean", "description": "True if manually logged from a timeline gap." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "studyDate", "startTimeMillis", "endTimeMillis", "durationSeconds", "label", "note", "manual", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and aggregate stats."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CloudTask" },
+      "description": "User's synced tasks with due dates and reminders."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "User's logged focus sessions for monthly heatmap stats and 5AM-5AM timeline."
+    }
+  }
+}

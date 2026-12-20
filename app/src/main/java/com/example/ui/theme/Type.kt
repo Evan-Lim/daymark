@@ -12,20 +12,40 @@ val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Normal)
 )
 
+val JetBrainsMonoFamily = FontFamily(
+    Font(R.font.jetbrains_mono, FontWeight.Normal)
+)
+
 val DaymarkTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 40.sp,
+        lineHeight = 46.sp,
+        letterSpacing = (-1.0).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displayMedium = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.6).sp,
+        fontFeatureSettings = "tnum"
+    ),
     displaySmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.6).sp
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.35).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = InterFontFamily,
@@ -53,7 +73,7 @@ val DaymarkTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.15.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = InterFontFamily,
@@ -88,13 +108,13 @@ val DaymarkTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
+        letterSpacing = 0.35.sp
     ),
     labelSmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.7.sp
+        letterSpacing = 0.75.sp
     )
 )

@@ -1,84 +1,145 @@
 <resources>
-    <string name="app_name">Daymark</string>
+    <string name="app_name">tick.sh</string>
 
-    <!-- Navigation & Headers -->
+    <!-- Bottom Navigation -->
+    <string name="tab_focus">Focus</string>
+    <string name="tab_stats">Stats</string>
+    <string name="tab_timeline">Timeline</string>
+
+    <!-- Auth Welcome -->
+    <string name="auth_tagline">Minimal daily focus, tasks, and rhythm.</string>
+    <string name="auth_subtitle">Track study time, organize tasks, and review your 5 AM–5 AM timeline synced to your Google account.</string>
+    <string name="auth_google_button">Continue with Google</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="auth_account_title">Account</string>
+
+    <!-- Focus & Timer -->
+    <string name="timer_start">Start</string>
+    <string name="timer_stop">Stop</string>
+    <string name="timer_total_today">Total today</string>
+    <string name="timer_current_session">Current session</string>
+    <string name="timer_ready_hint">Focus session</string>
+    <string name="timer_running_label">Studying now</string>
+    <string name="timer_day_left_suffix">of day left</string>
+    <string name="timer_default_session_label">Focus session</string>
+    <string name="timer_quick_toggle_desc">Start or stop focus timer</string>
+
+    <!-- Sections & Headers -->
     <string name="today_title">Today</string>
     <string name="overdue_section_title">Overdue</string>
-    <string name="today_section_title">Due today</string>
-    <string name="completed_today_section_title">Completed today</string>
+    <string name="tasks_section_title">Tasks</string>
+    <string name="upcoming_section_title">Upcoming</string>
+    <string name="completed_section_title">Completed</string>
     <string name="history_title">History</string>
     <string name="reminders_title">Reminders</string>
+    <string name="stats_title">Statistics</string>
+    <string name="timeline_title">Timeline</string>
+
+    <!-- Statistics -->
+    <string name="stats_total_focus">Total focus time</string>
+    <string name="stats_max_focus">Max focus time</string>
+    <string name="stats_start_time">Start time</string>
+    <string name="stats_end_time">End time</string>
+    <string name="stats_hourly_focus">Hourly rhythm (5 AM – 5 AM)</string>
+    <string name="stats_sessions_count">Sessions</string>
+    <string name="stats_tasks_completed">Tasks done</string>
+    <string name="stats_no_activity">No focus logged on this day</string>
+
+    <!-- Timeline -->
+    <string name="timeline_add_session">Log session</string>
+    <string name="timeline_edit_session">Edit session</string>
+    <string name="timeline_session_label_hint">Session label (e.g. Algorithms, Reading)</string>
+    <string name="timeline_session_note_hint">Optional note</string>
+    <string name="timeline_start_label">Start</string>
+    <string name="timeline_end_label">End</string>
+    <string name="timeline_empty_day">No focus sessions recorded for this day. Start the timer or tap + on a gap to log one.</string>
+    <string name="timeline_break_label"># break</string>
+    <string name="timeline_session_deleted">Session removed</string>
 
     <!-- Actions & Accessibility -->
     <string name="action_new_task">New task</string>
     <string name="action_add_task">Add task</string>
-    <string name="action_save_changes">Save changes</string>
+    <string name="action_save_changes">Save</string>
     <string name="action_move_to_today">Move to today</string>
     <string name="action_move_all_to_today">Move all to today</string>
     <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
     <string name="action_undo">Undo</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_confirm">Set time</string>
+    <string name="action_confirm">Confirm</string>
     <string name="action_clear_reminder">Clear</string>
     <string name="action_back">Navigate back</string>
     <string name="action_open_history">Completed history</string>
     <string name="action_open_reminders">Reminder settings</string>
+    <string name="action_open_account">Account</string>
     <string name="action_mark_complete">Mark task complete</string>
     <string name="action_mark_incomplete">Mark task incomplete</string>
     <string name="action_edit_task">Edit task</string>
+    <string name="action_prev_period">Previous</string>
+    <string name="action_next_period">Next</string>
+    <string name="action_more_options">More options</string>
 
     <!-- Task Composer -->
-    <string name="composer_new_title">New task for today</string>
+    <string name="composer_new_title">New task</string>
     <string name="composer_edit_title">Edit task</string>
-    <string name="composer_due_today_badge">Due today</string>
-    <string name="composer_title_label">What needs to be done today?</string>
+    <string name="composer_due_section">Due date</string>
+    <string name="composer_due_today">Today</string>
+    <string name="composer_due_tomorrow">Tomorrow</string>
+    <string name="composer_due_pick">Pick date</string>
+    <string name="composer_title_label">Task title</string>
     <string name="composer_note_label">Short note (optional)</string>
     <string name="composer_reminder_section">Reminder</string>
-    <string name="composer_preset_none">No reminder</string>
+    <string name="composer_preset_none">None</string>
     <string name="composer_preset_one_hour">In 1 hr</string>
     <string name="composer_preset_evening">5:00 PM</string>
     <string name="composer_preset_night">8:00 PM</string>
     <string name="composer_preset_custom">Pick time</string>
 
     <!-- Empty States & Feedback -->
-    <string name="empty_today_title">A clean page for today</string>
-    <string name="empty_today_subtitle">Every task you add is due today. Check it off before midnight to stay clear.</string>
+    <string name="empty_today_title">A quiet list</string>
+    <string name="empty_today_subtitle">Add a task or start the timer. Each study day resets cleanly at 5:00 AM.</string>
     <string name="empty_illustration_desc">Minimal notebook with a sage eucalyptus leaf and pen</string>
-    <string name="all_done_title">All clear for today</string>
-    <string name="all_done_subtitle">Everything on today\'s list is checked off.</string>
-    <string name="empty_history_title">No past days yet</string>
-    <string name="empty_history_subtitle">Tasks you complete on previous days will be archived neatly here.</string>
+    <string name="all_done_title">All clear</string>
+    <string name="all_done_subtitle">Every task due today is checked off.</string>
+    <string name="empty_history_title">No archived days yet</string>
+    <string name="empty_history_subtitle">Completed tasks from previous study days will be archived neatly here.</string>
     <string name="snackbar_task_deleted">Task deleted</string>
     <string name="snackbar_moved_to_today">Moved to today</string>
     <string name="snackbar_widget_pinned">Widget pin request sent to your home screen</string>
-    <string name="snackbar_widget_pin_unsupported">Long-press your home screen to add the Daymark widget</string>
+    <string name="snackbar_widget_pin_unsupported">Long-press your home screen to add the tick.sh widget</string>
 
-    <!-- Reminders & Notifications -->
+    <!-- Reminders & Foreground Timer Notifications -->
     <string name="notif_channel_tasks_name">Task Reminders</string>
-    <string name="notif_channel_tasks_desc">Time-specific reminders for individual daily tasks</string>
+    <string name="notif_channel_tasks_desc">Time-specific reminders for individual tasks</string>
     <string name="notif_channel_daily_name">Daily Check-In</string>
     <string name="notif_channel_daily_desc">End-of-day nudges and morning overdue summaries</string>
+    <string name="notif_channel_timer_name">Active Focus Timer</string>
+    <string name="notif_channel_timer_desc">Ongoing timer indicator while a focus session is running in the background</string>
+    <string name="notif_timer_running_title">tick.sh · Focus running</string>
+    <string name="notif_timer_running_text">Tap to return or stop to log session</string>
+    <string name="notif_action_stop_timer">Stop &amp; Save</string>
     <string name="notif_action_mark_done">Mark done</string>
-    <string name="notif_task_reminder_subtitle">Due today — tap to review or mark done</string>
-    <string name="notif_daily_nudge_title">Unfinished tasks for today</string>
+    <string name="notif_task_reminder_subtitle">Tap to review or mark done</string>
+    <string name="notif_daily_nudge_title">Unfinished tasks remaining</string>
     <string name="notif_morning_overdue_title">Overdue tasks waiting</string>
 
     <!-- Preferences -->
     <string name="pref_notifications_permission_title">Allow notifications</string>
-    <string name="pref_notifications_permission_body">Enable notifications so Daymark can remind you before today\'s tasks become overdue.</string>
+    <string name="pref_notifications_permission_body">Enable notifications for background timer visibility and task reminders.</string>
     <string name="pref_notifications_enable_btn">Allow</string>
     <string name="pref_daily_nudge_title">Daily evening nudge</string>
-    <string name="pref_daily_nudge_desc">Reminds you only if unchecked tasks remain before the day ends</string>
+    <string name="pref_daily_nudge_desc">Reminds you only if unchecked tasks remain before the day wraps up</string>
     <string name="pref_morning_overdue_title">Morning overdue check-in</string>
-    <string name="pref_morning_overdue_desc">Notifies you in the morning if any tasks rolled over from yesterday</string>
+    <string name="pref_morning_overdue_desc">Notifies you in the morning if any tasks rolled over at 5:00 AM</string>
     <string name="pref_widget_card_title">Home screen checklist</string>
-    <string name="pref_widget_card_desc">Check off today\'s tasks and add new ones directly from your home screen.</string>
+    <string name="pref_widget_card_desc">Check off tasks and quick-add new ones directly from your home screen.</string>
     <string name="pref_widget_pin_button">Add widget</string>
     <string name="pref_change_time">Change time</string>
 
     <!-- Homescreen Widget -->
-    <string name="widget_description">Interactive daily checklist with overdue count and quick add</string>
-    <string name="widget_quick_add_desc">Quick add task for today</string>
-    <string name="widget_empty_text">All clear for today. Tap + to add a task.</string>
+    <string name="widget_description">Interactive tick.sh checklist with overdue count and quick add</string>
+    <string name="widget_quick_add_desc">Quick add task</string>
+    <string name="widget_empty_text">All clear. Tap + to add a task.</string>
     <string name="widget_all_done_label">All clear</string>
 </resources>

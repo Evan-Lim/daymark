@@ -1,0 +1,810 @@
+package com.example.ui
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.ActiveTimerRepository
+import com.example.data.ActiveTimerState
+import com.example.data.CloudTask
+import com.example.data.FocusSession
+import com.example.data.LocalDay
+import com.example.data.ReminderPreferences
+import com.example.data.ReminderPreferencesRepository
+import com.example.data.TaskEntity
+import com.example.data.TickCloudRepository
+import com.example.reminder.ReminderScheduler
+import com.example.timer.FocusTimerService
+import com.example.widget.DaymarkWidgetProvider
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
+
+private const val VM_TAG = "TickViewModel"
+
+data class OverdueCloudTaskItem(
+    val task: CloudTask,
+    val overdueLabel: String,
+    val daysOverdue: Int
+)
+
+data class CloudHistoryDayGroup(
+    val dateIso: String,
+    val formattedDate: String,
+    val tasks: List<CloudTask>
+)
+
+data class DayStatistics(
+    val dateIso: String,
+    val formattedDate: String,
+    val totalFocusSeconds: Long,
+    val maxFocusSeconds: Long,
+    val firstStartMillis: Long?,
+    val lastEndMillis: Long?,
+    val hourlyMinutes: List<Int>,
+    val sessionCount: Int,
+    val completedTasksCount: Int
+)
+
+sealed interface TimelineEntry {
+    data class Gap(
+        val startMillis: Long,
+        val endMillis: Long,
+        val durationSeconds: Long,
+        val isShortBreak: Boolean
+    ) : TimelineEntry
+
+    data class Session(
+        val session: FocusSession
+    ) : TimelineEntry
+
+    data class LiveRunning(
+        val startMillis: Long,
+        val nowMillis: Long,
+        val durationSeconds: Long
+    ) : TimelineEntry
+}
+
+data class TickUiState(
+    val userId: String = "",
+    val todayIso: String = LocalDay.today(),
+    val headerDateLabel: String = LocalDay.formatHeaderDate(LocalDay.today()),
+    val nowMillis: Long = System.currentTimeMillis(),
+    val currentClockText: String = LocalDay.formatClockHms(),
+    val percentOfDayLeft: Double = LocalDay.percentOfDayLeft(),
+    val isStudying: Boolean = false,
+    val activeSessionStartMillis: Long? = null,
+    val currentSessionSeconds: Long = 0L,
+    val totalStudiedTodaySeconds: Long = 0L,
+    val overdueTasks: List<OverdueCloudTaskItem> = emptyList(),
+    val todayTasks: List<CloudTask> = emptyList(),
+    val upcomingTasks: List<CloudTask> = emptyList(),
+    val completedTodayTasks: List<CloudTask> = emptyList(),
+    val historyGroups: List<CloudHistoryDayGroup> = emptyList(),
+    val allSessions: List<FocusSession> = emptyList(),
+    val selectedMonthYear: Pair<Int, Int> = run {
+        val (y, m, _) = LocalDay.parseYmd(LocalDay.today())
+        y to m
+    },
+    val selectedDateIso: String = LocalDay.today(),
+    val monthDailyTotals: Map<String, Long> = emptyMap(),
+    val monthTotalSeconds: Long = 0L,
+    val selectedDayStats: DayStatistics = DayStatistics(
+        dateIso = LocalDay.today(),
+        formattedDate = LocalDay.formatShortDayHeader(LocalDay.today()),
+        totalFocusSeconds = 0L,
+        maxFocusSeconds = 0L,
+        firstStartMillis = null,
+        lastEndMillis = null,
+        hourlyMinutes = List(24) { 0 },
+        sessionCount = 0,
+        completedTasksCount = 0
+    ),
+    val timelineEntries: List<TimelineEntry> = emptyList(),
+    val reminderPrefs: ReminderPreferences = ReminderPreferences(),
+    val isLoaded: Boolean = false,
+    val errorMessage: String? = null
+) {
+    val totalTodayTaskCount: Int get() = todayTasks.size + completedTodayTasks.size
+    val completedTodayCount: Int get() = completedTodayTasks.size
+    val taskProgress: Float
+        get() = if (totalTodayTaskCount == 0) 0f else completedTodayCount.toFloat() / totalTodayTaskCount.toFloat()
+    val hasNoTasks: Boolean
+        get() = isLoaded && overdueTasks.isEmpty() && todayTasks.isEmpty() && upcomingTasks.isEmpty() && completedTodayTasks.isEmpty()
+}
+
+class TickViewModel(
+    private val currentUserId: String,
+    private val cloudRepository: TickCloudRepository,
+    private val activeTimerRepository: ActiveTimerRepository,
+    private val prefsRepository: ReminderPreferencesRepository,
+    private val appContext: Context
+) : ViewModel() {
+
+    private val _selectedDateIso = MutableStateFlow(LocalDay.today())
+    private val _selectedMonthYear = MutableStateFlow(
+        LocalDay.parseYmd(LocalDay.today()).let { (y, m, _) -> y to m }
+    )
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    private val _openQuickAddRequest = MutableStateFlow(false)
+    val openQuickAddRequest: StateFlow<Boolean> = _openQuickAddRequest.asStateFlow()
+
+    private var recentlyDeletedTask: CloudTask? = null
+    private var recentlyDeletedSession: FocusSession? = null
+
+    private val tickerFlow = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1_000L)
+        }
+    }
+
+    private val tasksFlow = cloudRepository.observeTasks(currentUserId)
+        .onEach { tasks ->
+            cloudRepository.syncTasksToLocalWidgetCache(tasks)
+            DaymarkWidgetProvider.refreshAll(appContext)
+        }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            Log.w(VM_TAG, "Error observing tasks", root)
+            _errorMessage.value = root.localizedMessage ?: "Unable to sync tasks"
+            emit(emptyList())
+        }
+
+    private val sessionsFlow = cloudRepository.observeSessions(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            Log.w(VM_TAG, "Error observing sessions", root)
+            _errorMessage.value = root.localizedMessage ?: "Unable to sync focus sessions"
+            emit(emptyList())
+        }
+
+    private data class CoreSnapshot(
+        val tasks: List<CloudTask>,
+        val sessions: List<FocusSession>,
+        val timerState: ActiveTimerState,
+        val prefs: ReminderPreferences,
+        val nowMillis: Long
+    )
+
+    private val coreFlow = combine(
+        tasksFlow,
+        sessionsFlow,
+        activeTimerRepository.timerStateFlow,
+        prefsRepository.preferencesFlow,
+        tickerFlow
+    ) { tasks, sessions, timerState, prefs, nowMillis ->
+        CoreSnapshot(tasks, sessions, timerState, prefs, nowMillis)
+    }
+
+    val uiState: StateFlow<TickUiState> = combine(
+        coreFlow,
+        _selectedDateIso,
+        _selectedMonthYear,
+        _errorMessage
+    ) { core, selectedDateIso, selectedMonthYear, errorMsg ->
+        buildUiState(core, selectedDateIso, selectedMonthYear, errorMsg)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = TickUiState(userId = currentUserId)
+    )
+
+    init {
+        viewModelScope.launch {
+            Firebase.auth.currentUser?.let { user ->
+                if (user.uid == currentUserId) {
+                    cloudRepository.ensureUserProfile(user)
+                }
+            }
+            ReminderScheduler.rescheduleAll(appContext)
+            // If a timer was running for this user before app restart, keep foreground service synced
+            val active = activeTimerRepository.getCurrentState()
+            if (active.isRunning && active.userId == currentUserId && active.startTimeMillis != null) {
+                FocusTimerService.start(appContext, active.startTimeMillis)
+            } else if (active.isRunning && active.userId != currentUserId) {
+                // Prevent cross-account leakage
+                activeTimerRepository.clear()
+                FocusTimerService.stopSilent(appContext)
+            }
+        }
+    }
+
+    private fun buildUiState(
+        core: CoreSnapshot,
+        selectedDateIso: String,
+        selectedMonthYear: Pair<Int, Int>,
+        errorMsg: String?
+    ): TickUiState {
+        val nowMs = core.nowMillis
+        val todayIso = LocalDay.studyDateForMillis(nowMs)
+        val isTimerForMe = core.timerState.isRunning && core.timerState.userId == currentUserId
+        val activeStartMs = if (isTimerForMe) core.timerState.startTimeMillis else null
+        val currentSessionSec = if (activeStartMs != null) {
+            max(0L, (nowMs - activeStartMs) / 1000L)
+        } else {
+            0L
+        }
+
+        // Compute how much of the active running session falls inside today's 5AM-5AM window
+        val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
+        val liveTodaySec = if (activeStartMs != null) {
+            val effectiveStart = max(activeStartMs, todayStartMs)
+            max(0L, (nowMs - effectiveStart) / 1000L)
+        } else {
+            0L
+        }
+
+        val loggedTodaySec = core.sessions
+            .filter { it.studyDate == todayIso }
+            .sumOf { it.durationSeconds }
+        val totalTodaySec = loggedTodaySec + liveTodaySec
+
+        // Tasks partitioning using 5:00 AM study date
+        val overdue = core.tasks
+            .filter { !it.completed && LocalDay.isOverdue(it.dueDate, todayIso) }
+            .sortedWith(compareBy<CloudTask> { it.dueDate }.thenByDescending { it.createdAtMillis })
+            .map { task ->
+                OverdueCloudTaskItem(
+                    task = task,
+                    overdueLabel = LocalDay.formatOverdueLabel(task.dueDate, todayIso),
+                    daysOverdue = LocalDay.daysBetween(task.dueDate, todayIso)
+                )
+            }
+
+        val todayActive = core.tasks
+            .filter { !it.completed && it.dueDate == todayIso }
+            .sortedWith(
+                compareBy<CloudTask> { it.reminderTimeMillis == null }
+                    .thenBy { it.reminderTimeMillis ?: Long.MAX_VALUE }
+                    .thenByDescending { it.createdAtMillis }
+            )
+
+        val upcoming = core.tasks
+            .filter { !it.completed && LocalDay.isUpcoming(it.dueDate, todayIso) }
+            .sortedWith(compareBy<CloudTask> { it.dueDate }.thenByDescending { it.createdAtMillis })
+
+        val completedToday = core.tasks
+            .filter { it.completed && it.completedDate == todayIso }
+            .sortedByDescending { it.completedAtMillis ?: it.createdAtMillis }
+
+        val historyGroups = core.tasks
+            .filter { it.completed && it.completedDate != null && it.completedDate < todayIso }
+            .groupBy { it.completedDate!! }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (dateIso, items) ->
+                CloudHistoryDayGroup(
+                    dateIso = dateIso,
+                    formattedDate = LocalDay.formatHistoryDate(dateIso, todayIso),
+                    tasks = items.sortedByDescending { it.completedAtMillis ?: it.createdAtMillis }
+                )
+            }
+
+        // Monthly heatmap map (YYYY-MM-DD -> seconds)
+        val (selYear, selMonth) = selectedMonthYear
+        val monthPrefix = String.format(java.util.Locale.US, "%04d-%02d-", selYear, selMonth)
+        val dailyTotalsMap = mutableMapOf<String, Long>()
+        for (session in core.sessions) {
+            if (session.studyDate.startsWith(monthPrefix)) {
+                dailyTotalsMap[session.studyDate] =
+                    (dailyTotalsMap[session.studyDate] ?: 0L) + session.durationSeconds
+            }
+        }
+        if (liveTodaySec > 0L && todayIso.startsWith(monthPrefix)) {
+            dailyTotalsMap[todayIso] = (dailyTotalsMap[todayIso] ?: 0L) + liveTodaySec
+        }
+        val monthTotalSec = dailyTotalsMap.values.sum()
+
+        // Selected day detailed stats
+        val daySessions = core.sessions
+            .filter { it.studyDate == selectedDateIso }
+            .sortedBy { it.startTimeMillis }
+
+        val extraLiveForSelected = if (selectedDateIso == todayIso && activeStartMs != null) {
+            liveTodaySec
+        } else {
+            0L
+        }
+        val dayTotalSec = daySessions.sumOf { it.durationSeconds } + extraLiveForSelected
+        val dayMaxFocus = max(
+            daySessions.maxOfOrNull { it.durationSeconds } ?: 0L,
+            extraLiveForSelected
+        )
+        val firstStart = listOfNotNull(
+            daySessions.firstOrNull()?.startTimeMillis,
+            if (selectedDateIso == todayIso && activeStartMs != null) max(activeStartMs, todayStartMs) else null
+        ).minOrNull()
+        val lastEnd = listOfNotNull(
+            daySessions.lastOrNull()?.endTimeMillis,
+            if (selectedDateIso == todayIso && activeStartMs != null) nowMs else null
+        ).maxOrNull()
+
+        val hourlySeconds = LongArray(24)
+        for (sess in daySessions) {
+            accumulateHourlyBuckets(sess.startTimeMillis, sess.endTimeMillis, selectedDateIso, hourlySeconds)
+        }
+        if (selectedDateIso == todayIso && activeStartMs != null && nowMs > activeStartMs) {
+            accumulateHourlyBuckets(max(activeStartMs, todayStartMs), nowMs, selectedDateIso, hourlySeconds)
+        }
+        val hourlyMinutes = hourlySeconds.map { (it / 60L).toInt().coerceIn(0, 60) }
+
+        val completedOnSelectedDay = core.tasks.count { it.completed && it.completedDate == selectedDateIso }
+        val selectedStats = DayStatistics(
+            dateIso = selectedDateIso,
+            formattedDate = LocalDay.formatShortDayHeader(selectedDateIso),
+            totalFocusSeconds = dayTotalSec,
+            maxFocusSeconds = dayMaxFocus,
+            firstStartMillis = firstStart,
+            lastEndMillis = lastEnd,
+            hourlyMinutes = hourlyMinutes,
+            sessionCount = daySessions.size + if (extraLiveForSelected > 0L) 1 else 0,
+            completedTasksCount = completedOnSelectedDay
+        )
+
+        // Chronological 5:00 AM -> 5:00 AM timeline entries
+        val timelineEntries = buildTimelineEntries(
+            dateIso = selectedDateIso,
+            todayIso = todayIso,
+            nowMs = nowMs,
+            sessions = daySessions,
+            activeStartMs = if (selectedDateIso == todayIso) activeStartMs else null
+        )
+
+        return TickUiState(
+            userId = currentUserId,
+            todayIso = todayIso,
+            headerDateLabel = LocalDay.formatHeaderDate(todayIso),
+            nowMillis = nowMs,
+            currentClockText = LocalDay.formatClockHms(nowMs),
+            percentOfDayLeft = LocalDay.percentOfDayLeft(nowMs),
+            isStudying = isTimerForMe,
+            activeSessionStartMillis = activeStartMs,
+            currentSessionSeconds = currentSessionSec,
+            totalStudiedTodaySeconds = totalTodaySec,
+            overdueTasks = overdue,
+            todayTasks = todayActive,
+            upcomingTasks = upcoming,
+            completedTodayTasks = completedToday,
+            historyGroups = historyGroups,
+            allSessions = core.sessions,
+            selectedMonthYear = selectedMonthYear,
+            selectedDateIso = selectedDateIso,
+            monthDailyTotals = dailyTotalsMap,
+            monthTotalSeconds = monthTotalSec,
+            selectedDayStats = selectedStats,
+            timelineEntries = timelineEntries,
+            reminderPrefs = core.prefs,
+            isLoaded = true,
+            errorMessage = errorMsg
+        )
+    }
+
+    private fun accumulateHourlyBuckets(
+        startMs: Long,
+        endMs: Long,
+        studyDateIso: String,
+        buckets: LongArray
+    ) {
+        val dayStart = LocalDay.studyDayStartMillis(studyDateIso)
+        val dayEnd = LocalDay.studyDayEndMillis(studyDateIso)
+        val clampedStart = max(startMs, dayStart)
+        val clampedEnd = min(endMs, dayEnd)
+        if (clampedEnd <= clampedStart) return
+
+        val hourMs = 3_600_000L
+        var cursor = clampedStart
+        while (cursor < clampedEnd) {
+            val bucketIdx = ((cursor - dayStart) / hourMs).toInt().coerceIn(0, 23)
+            val bucketEnd = dayStart + (bucketIdx + 1) * hourMs
+            val sliceEnd = min(clampedEnd, bucketEnd)
+            buckets[bucketIdx] += max(0L, (sliceEnd - cursor) / 1000L)
+            cursor = sliceEnd
+        }
+    }
+
+    private fun buildTimelineEntries(
+        dateIso: String,
+        todayIso: String,
+        nowMs: Long,
+        sessions: List<FocusSession>,
+        activeStartMs: Long?
+    ): List<TimelineEntry> {
+        val dayStart = LocalDay.studyDayStartMillis(dateIso)
+        val dayEnd = LocalDay.studyDayEndMillis(dateIso)
+        val effectiveEnd = when {
+            dateIso == todayIso -> min(nowMs, dayEnd)
+            dateIso > todayIso -> dayStart
+            else -> dayEnd
+        }
+
+        val entries = mutableListOf<TimelineEntry>()
+        var cursor = dayStart
+
+        for (session in sessions) {
+            val sStart = max(session.startTimeMillis, dayStart)
+            val sEnd = min(session.endTimeMillis, dayEnd)
+            if (sStart - cursor >= 60_000L) {
+                val gapSec = (sStart - cursor) / 1000L
+                val isShortBreak = entries.isNotEmpty() && gapSec < 3600L
+                entries.add(TimelineEntry.Gap(cursor, sStart, gapSec, isShortBreak))
+            }
+            entries.add(TimelineEntry.Session(session))
+            cursor = max(cursor, sEnd)
+        }
+
+        if (activeStartMs != null) {
+            val liveStart = max(activeStartMs, dayStart)
+            if (liveStart - cursor >= 60_000L) {
+                val gapSec = (liveStart - cursor) / 1000L
+                val isShortBreak = entries.isNotEmpty() && gapSec < 3600L
+                entries.add(TimelineEntry.Gap(cursor, liveStart, gapSec, isShortBreak))
+            }
+            val liveDuration = max(0L, (nowMs - liveStart) / 1000L)
+            entries.add(TimelineEntry.LiveRunning(liveStart, nowMs, liveDuration))
+            cursor = max(cursor, nowMs)
+        } else if (effectiveEnd - cursor >= 60_000L) {
+            val gapSec = (effectiveEnd - cursor) / 1000L
+            entries.add(TimelineEntry.Gap(cursor, effectiveEnd, gapSec, isShortBreak = false))
+        }
+
+        return entries
+    }
+
+    // --- Focus Timer Actions ---
+
+    fun toggleFocusTimer() {
+        if (uiState.value.isStudying) {
+            stopAndSaveFocusTimer()
+        } else {
+            startFocusTimer()
+        }
+    }
+
+    fun startFocusTimer() {
+        viewModelScope.launch {
+            val nowMs = System.currentTimeMillis()
+            activeTimerRepository.setRunning(currentUserId, nowMs)
+            FocusTimerService.start(appContext, nowMs)
+        }
+    }
+
+    fun stopAndSaveFocusTimer() {
+        viewModelScope.launch {
+            val active = activeTimerRepository.getCurrentState()
+            val startMs = active.startTimeMillis
+            activeTimerRepository.clear()
+            FocusTimerService.stopSilent(appContext)
+            if (startMs != null) {
+                val endMs = System.currentTimeMillis()
+                if (endMs - startMs >= 1000L) {
+                    val result = cloudRepository.logFocusSession(
+                        userId = currentUserId,
+                        startTimeMillis = startMs,
+                        endTimeMillis = endMs,
+                        label = "Focus session",
+                        note = "",
+                        manual = false
+                    )
+                    result.onFailure { err ->
+                        _errorMessage.value = err.localizedMessage ?: "Failed to save focus session"
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun stopTimerBeforeSignOut() {
+        val active = activeTimerRepository.getCurrentState()
+        val startMs = active.startTimeMillis
+        activeTimerRepository.clear()
+        FocusTimerService.stopSilent(appContext)
+        if (startMs != null && active.userId == currentUserId) {
+            val endMs = System.currentTimeMillis()
+            if (endMs - startMs >= 1000L) {
+                cloudRepository.logFocusSession(
+                    userId = currentUserId,
+                    startTimeMillis = startMs,
+                    endTimeMillis = endMs,
+                    label = "Focus session",
+                    note = "",
+                    manual = false
+                )
+            }
+        }
+        cloudRepository.clearLocalWidgetCache()
+        DaymarkWidgetProvider.refreshAll(appContext)
+    }
+
+    // --- Timeline & Stats Actions ---
+
+    fun selectDate(isoDate: String) {
+        _selectedDateIso.value = isoDate
+        val (y, m, _) = LocalDay.parseYmd(isoDate)
+        _selectedMonthYear.value = y to m
+    }
+
+    fun stepSelectedDate(deltaDays: Int) {
+        selectDate(LocalDay.plusDays(_selectedDateIso.value, deltaDays))
+    }
+
+    fun stepMonth(deltaMonths: Int) {
+        val (y, m) = _selectedMonthYear.value
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.YEAR, y)
+            set(java.util.Calendar.MONTH, m - 1)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            add(java.util.Calendar.MONTH, deltaMonths)
+        }
+        _selectedMonthYear.value = cal.get(java.util.Calendar.YEAR) to (cal.get(java.util.Calendar.MONTH) + 1)
+    }
+
+    fun logManualSession(
+        startTimeMillis: Long,
+        endTimeMillis: Long,
+        label: String,
+        note: String
+    ) {
+        viewModelScope.launch {
+            val result = cloudRepository.logFocusSession(
+                userId = currentUserId,
+                startTimeMillis = startTimeMillis,
+                endTimeMillis = endTimeMillis,
+                label = label,
+                note = note,
+                manual = true
+            )
+            result.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to log session"
+            }
+        }
+    }
+
+    fun updateFocusSession(
+        session: FocusSession,
+        newStartMillis: Long,
+        newEndMillis: Long,
+        newLabel: String,
+        newNote: String
+    ) {
+        viewModelScope.launch {
+            val studyDate = LocalDay.studyDateForMillis(newStartMillis)
+            val result = cloudRepository.updateFocusSession(
+                userId = currentUserId,
+                sessionId = session.id,
+                studyDate = studyDate,
+                startTimeMillis = newStartMillis,
+                endTimeMillis = newEndMillis,
+                label = newLabel,
+                note = newNote
+            )
+            result.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to update session"
+            }
+        }
+    }
+
+    fun deleteFocusSession(session: FocusSession) {
+        viewModelScope.launch {
+            recentlyDeletedSession = session
+            val result = cloudRepository.deleteFocusSession(currentUserId, session.id)
+            result.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to delete session"
+            }
+        }
+    }
+
+    fun undoDeleteSession() {
+        val snap = recentlyDeletedSession ?: return
+        recentlyDeletedSession = null
+        viewModelScope.launch {
+            cloudRepository.logFocusSession(
+                userId = currentUserId,
+                startTimeMillis = snap.startTimeMillis,
+                endTimeMillis = snap.endTimeMillis,
+                label = snap.label,
+                note = snap.note,
+                manual = snap.manual
+            )
+        }
+    }
+
+    // --- Task Actions ---
+
+    fun requestQuickAdd() {
+        _openQuickAddRequest.value = true
+    }
+
+    fun consumeQuickAddRequest() {
+        _openQuickAddRequest.value = false
+    }
+
+    fun addTask(title: String, note: String, dueDate: String, reminderTimeMillis: Long?) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val result = cloudRepository.createTask(
+                userId = currentUserId,
+                title = title,
+                note = note,
+                dueDate = dueDate,
+                reminderTimeMillis = reminderTimeMillis
+            )
+            result.onSuccess { created ->
+                if (created.reminderTimeMillis != null) {
+                    scheduleLocalReminderForCloudTask(created)
+                }
+            }.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to add task"
+            }
+        }
+    }
+
+    fun updateTask(
+        task: CloudTask,
+        newTitle: String,
+        newNote: String,
+        newDueDate: String,
+        newReminderTimeMillis: Long?
+    ) {
+        if (newTitle.isBlank()) return
+        viewModelScope.launch {
+            val result = cloudRepository.updateTask(
+                userId = currentUserId,
+                taskId = task.id,
+                title = newTitle,
+                note = newNote,
+                dueDate = newDueDate,
+                reminderTimeMillis = newReminderTimeMillis
+            )
+            result.onSuccess {
+                val updated = task.copy(
+                    title = newTitle.trim(),
+                    note = newNote.trim(),
+                    dueDate = newDueDate,
+                    reminderTimeMillis = newReminderTimeMillis
+                )
+                scheduleLocalReminderForCloudTask(updated)
+            }.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to update task"
+            }
+        }
+    }
+
+    fun toggleTaskCompletion(task: CloudTask) {
+        viewModelScope.launch {
+            val result = cloudRepository.toggleTaskCompletion(currentUserId, task)
+            result.onSuccess { updated ->
+                val localId = TickCloudRepository.stableLocalId(updated.id)
+                if (updated.completed) {
+                    ReminderScheduler.cancelTaskReminder(appContext, localId)
+                } else {
+                    scheduleLocalReminderForCloudTask(updated)
+                }
+            }.onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to update task"
+            }
+        }
+    }
+
+    fun moveTaskToToday(task: CloudTask) {
+        viewModelScope.launch {
+            val today = LocalDay.today()
+            cloudRepository.moveTaskToDate(currentUserId, task.id, today).onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to reschedule task"
+            }
+        }
+    }
+
+    fun moveAllOverdueToToday() {
+        viewModelScope.launch {
+            val today = LocalDay.today()
+            val overdue = uiState.value.overdueTasks
+            for (item in overdue) {
+                cloudRepository.moveTaskToDate(currentUserId, item.task.id, today)
+            }
+        }
+    }
+
+    fun deleteTask(task: CloudTask) {
+        viewModelScope.launch {
+            recentlyDeletedTask = task
+            ReminderScheduler.cancelTaskReminder(appContext, TickCloudRepository.stableLocalId(task.id))
+            cloudRepository.deleteTask(currentUserId, task.id).onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to delete task"
+            }
+        }
+    }
+
+    fun undoDeleteTask() {
+        val snap = recentlyDeletedTask ?: return
+        recentlyDeletedTask = null
+        viewModelScope.launch {
+            cloudRepository.restoreTask(currentUserId, snap).onSuccess {
+                if (!snap.completed) {
+                    scheduleLocalReminderForCloudTask(snap)
+                }
+            }
+        }
+    }
+
+    fun clearPastHistory() {
+        viewModelScope.launch {
+            val pastTasks = uiState.value.historyGroups.flatMap { it.tasks }
+            for (task in pastTasks) {
+                cloudRepository.deleteTask(currentUserId, task.id)
+            }
+        }
+    }
+
+    // --- Reminder Preferences ---
+
+    fun setDailyNudgeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setDailyNudgeEnabled(enabled)
+            ReminderScheduler.syncDailySchedules(appContext, prefsRepository.getCurrentPreferences())
+        }
+    }
+
+    fun setDailyNudgeTime(hour: Int, minute: Int) {
+        viewModelScope.launch {
+            prefsRepository.setDailyNudgeTime(hour, minute)
+            ReminderScheduler.syncDailySchedules(appContext, prefsRepository.getCurrentPreferences())
+        }
+    }
+
+    fun setMorningOverdueEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setMorningOverdueEnabled(enabled)
+            ReminderScheduler.syncDailySchedules(appContext, prefsRepository.getCurrentPreferences())
+        }
+    }
+
+    fun setMorningOverdueTime(hour: Int, minute: Int) {
+        viewModelScope.launch {
+            prefsRepository.setMorningOverdueTime(hour, minute)
+            ReminderScheduler.syncDailySchedules(appContext, prefsRepository.getCurrentPreferences())
+        }
+    }
+
+    fun dismissError() {
+        _errorMessage.value = null
+    }
+
+    private fun scheduleLocalReminderForCloudTask(task: CloudTask) {
+        val entity = TaskEntity(
+            id = TickCloudRepository.stableLocalId(task.id),
+            cloudId = task.id,
+            title = task.title,
+            note = task.note,
+            dueDate = task.dueDate,
+            isCompleted = task.completed,
+            completedAtMillis = task.completedAtMillis,
+            completedDate = task.completedDate,
+            reminderTimeMillis = task.reminderTimeMillis,
+            createdAtMillis = task.createdAtMillis
+        )
+        ReminderScheduler.scheduleTaskReminder(appContext, entity)
+    }
+}

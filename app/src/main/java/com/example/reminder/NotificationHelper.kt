@@ -16,8 +16,9 @@ import com.example.R
 import com.example.data.TaskEntity
 
 object NotificationHelper {
-    const val CHANNEL_TASKS = "daymark_task_reminders"
-    const val CHANNEL_DAILY = "daymark_daily_nudges"
+    const val CHANNEL_TASKS = "ticksh_task_reminders"
+    const val CHANNEL_DAILY = "ticksh_daily_nudges"
+    const val CHANNEL_TIMER = "ticksh_active_timer"
 
     private const val NOTIF_ID_DAILY_NUDGE = 900_001
     private const val NOTIF_ID_MORNING_OVERDUE = 900_002
@@ -43,8 +44,18 @@ object NotificationHelper {
             description = context.getString(R.string.notif_channel_daily_desc)
         }
 
+        val timerChannel = NotificationChannel(
+            CHANNEL_TIMER,
+            context.getString(R.string.notif_channel_timer_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.notif_channel_timer_desc)
+            setShowBadge(false)
+        }
+
         manager.createNotificationChannel(taskChannel)
         manager.createNotificationChannel(dailyChannel)
+        manager.createNotificationChannel(timerChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -77,6 +88,7 @@ object NotificationHelper {
             Intent(context, ReminderReceiver::class.java).apply {
                 action = ReminderReceiver.ACTION_MARK_TASK_DONE
                 putExtra(ReminderReceiver.EXTRA_TASK_ID, task.id)
+                putExtra(ReminderReceiver.EXTRA_CLOUD_TASK_ID, task.cloudId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -119,9 +131,7 @@ object NotificationHelper {
         if (total <= 0) return
 
         val summary = buildString {
-            if (todayRemainingCount > 0) {
-                append("$todayRemainingCount due today")
-            }
+            if (todayRemainingCount > 0) append("$todayRemainingCount due today")
             if (overdueCount > 0) {
                 if (isNotEmpty()) append(" · ")
                 append("$overdueCount overdue")
@@ -165,7 +175,7 @@ object NotificationHelper {
         ensureChannels(context)
 
         val summary = if (overdueCount == 1) {
-            "1 task rolled over from yesterday"
+            "1 task rolled over at 5:00 AM"
         } else {
             "$overdueCount overdue tasks waiting for review"
         }

@@ -44,12 +44,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.HistoryDayGroup
+import com.example.ui.CloudHistoryDayGroup
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
-    groups: List<HistoryDayGroup>,
+    groups: List<CloudHistoryDayGroup>,
     onBack: () -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
@@ -161,7 +161,7 @@ fun HistoryScreen(
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
@@ -208,7 +208,7 @@ fun HistoryScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(1.dp)
+                                                    .height(0.75.dp)
                                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                                             )
                                         }

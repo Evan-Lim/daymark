@@ -7,36 +7,108 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ViewTimeline
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ViewTimeline
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.TaskEntity
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.authStateFlow
+import com.example.auth.signOutUser
+import com.example.data.ActiveTimerRepository
+import com.example.data.AppDatabase
+import com.example.data.CloudTask
+import com.example.data.ReminderPreferencesRepository
+import com.example.data.TickCloudRepository
 import com.example.reminder.NotificationHelper
-import com.example.ui.DaymarkViewModel
+import com.example.ui.TickViewModel
+import com.example.ui.components.AccountSheet
 import com.example.ui.components.TaskComposerSheet
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.FocusScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.RemindersScreen
-import com.example.ui.screens.TodayScreen
+import com.example.ui.screens.StatsScreen
+import com.example.ui.screens.TimelineScreen
 import com.example.ui.theme.DaymarkTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-private enum class DaymarkDestination {
-    TODAY, REMINDERS, HISTORY
+private enum class TickTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+) {
+    FOCUS(
+        labelRes = R.string.tab_focus,
+        selectedIcon = Icons.Rounded.CheckCircle,
+        unselectedIcon = Icons.Outlined.CheckCircle,
+        testTag = "nav_tab_focus"
+    ),
+    STATS(
+        labelRes = R.string.tab_stats,
+        selectedIcon = Icons.Rounded.BarChart,
+        unselectedIcon = Icons.Outlined.BarChart,
+        testTag = "nav_tab_stats"
+    ),
+    TIMELINE(
+        labelRes = R.string.tab_timeline,
+        selectedIcon = Icons.Rounded.ViewTimeline,
+        unselectedIcon = Icons.Outlined.ViewTimeline,
+        testTag = "nav_tab_timeline"
+    )
+}
+
+private enum class OverlayScreen {
+    NONE, REMINDERS, HISTORY
 }
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: DaymarkViewModel by viewModels()
+    private val _pendingQuickAdd = MutableStateFlow(false)
+    private val pendingQuickAdd = _pendingQuickAdd.asStateFlow()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,7 +121,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             DaymarkTheme {
-                DaymarkApp(viewModel = viewModel)
+                TickRoot(
+                    pendingQuickAddFlow = pendingQuickAdd,
+                    onConsumeQuickAdd = { _pendingQuickAdd.value = false }
+                )
             }
         }
     }
@@ -63,7 +138,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.action == ACTION_QUICK_ADD || intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)) {
-            viewModel.requestQuickAdd()
+            _pendingQuickAdd.value = true
             intent.removeExtra(EXTRA_OPEN_QUICK_ADD)
         }
     }
@@ -75,64 +150,94 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DaymarkApp(viewModel: DaymarkViewModel) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val openQuickAdd by viewModel.openQuickAddRequest.collectAsStateWithLifecycle()
+private fun TickRoot(
+    pendingQuickAddFlow: kotlinx.coroutines.flow.StateFlow<Boolean>,
+    onConsumeQuickAdd: () -> Unit
+) {
+    val currentUser by remember { Firebase.auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-    var currentDestination by rememberSaveable { mutableStateOf(DaymarkDestination.TODAY) }
-    var showComposer by remember { mutableStateOf(false) }
-    var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = { /* authStateFlow updates automatically */ })
+    } else {
+        key(user.uid) {
+            AuthenticatedTickApp(
+                user = user,
+                pendingQuickAddFlow = pendingQuickAddFlow,
+                onConsumeQuickAdd = onConsumeQuickAdd
+            )
+        }
+    }
+}
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshCurrentDate()
+@Composable
+private fun AuthenticatedTickApp(
+    user: FirebaseUser,
+    pendingQuickAddFlow: kotlinx.coroutines.flow.StateFlow<Boolean>,
+    onConsumeQuickAdd: () -> Unit
+) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: TickViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+            initializer {
+                val dbId = appContext.getString(R.string.firestore_database_id)
+                val firestore = FirebaseFirestore.getInstance(dbId)
+                val localDao = AppDatabase.getInstance(appContext).taskDao()
+                TickViewModel(
+                    currentUserId = user.uid,
+                    cloudRepository = TickCloudRepository(firestore, localDao),
+                    activeTimerRepository = ActiveTimerRepository(appContext),
+                    prefsRepository = ReminderPreferencesRepository(appContext),
+                    appContext = appContext
+                )
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    )
 
-    LaunchedEffect(openQuickAdd) {
-        if (openQuickAdd) {
-            currentDestination = DaymarkDestination.TODAY
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingQuickAdd by pendingQuickAddFlow.collectAsStateWithLifecycle()
+    val vmQuickAdd by viewModel.openQuickAddRequest.collectAsStateWithLifecycle()
+
+    var activeTab by rememberSaveable { mutableStateOf(TickTab.FOCUS) }
+    var overlayScreen by rememberSaveable { mutableStateOf(OverlayScreen.NONE) }
+    var showTaskComposer by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<CloudTask?>(null) }
+    var showAccountSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingQuickAdd, vmQuickAdd) {
+        if (pendingQuickAdd || vmQuickAdd) {
+            overlayScreen = OverlayScreen.NONE
+            activeTab = TickTab.FOCUS
             editingTask = null
-            showComposer = true
+            showTaskComposer = true
+            onConsumeQuickAdd()
             viewModel.consumeQuickAddRequest()
         }
     }
 
-    Crossfade(
-        targetState = currentDestination,
-        label = "destination_transition"
-    ) { destination ->
-        when (destination) {
-            DaymarkDestination.TODAY -> {
-                TodayScreen(
-                    uiState = uiState,
-                    onOpenNewTask = {
-                        editingTask = null
-                        showComposer = true
-                    },
-                    onEditTask = { task ->
-                        editingTask = task
-                        showComposer = true
-                    },
-                    onToggleTask = viewModel::toggleTaskCompletion,
-                    onDeleteTask = viewModel::deleteTask,
-                    onUndoDelete = viewModel::undoDelete,
-                    onMoveToToday = viewModel::moveToToday,
-                    onMoveAllOverdueToToday = viewModel::moveAllOverdueToToday,
-                    onOpenHistory = { currentDestination = DaymarkDestination.HISTORY },
-                    onOpenReminders = { currentDestination = DaymarkDestination.REMINDERS }
-                )
-            }
+    val userDisplayName = user.displayName ?: ""
+    val userEmail = user.email ?: ""
+    val userPhotoUrl = user.photoUrl?.toString()
+    val userInitial = remember(userDisplayName, userEmail) {
+        val src = userDisplayName.trim().ifEmpty { userEmail.trim() }
+        src.firstOrNull()?.uppercaseChar()?.toString() ?: "T"
+    }
 
-            DaymarkDestination.REMINDERS -> {
+    Crossfade(
+        targetState = overlayScreen,
+        label = "overlay_transition"
+    ) { overlay ->
+        when (overlay) {
+            OverlayScreen.REMINDERS -> {
                 RemindersScreen(
                     prefs = uiState.reminderPrefs,
-                    onBack = { currentDestination = DaymarkDestination.TODAY },
+                    onBack = { overlayScreen = OverlayScreen.NONE },
                     onToggleDailyNudge = viewModel::setDailyNudgeEnabled,
                     onUpdateDailyNudgeTime = viewModel::setDailyNudgeTime,
                     onToggleMorningOverdue = viewModel::setMorningOverdueEnabled,
@@ -140,33 +245,155 @@ private fun DaymarkApp(viewModel: DaymarkViewModel) {
                 )
             }
 
-            DaymarkDestination.HISTORY -> {
+            OverlayScreen.HISTORY -> {
                 HistoryScreen(
                     groups = uiState.historyGroups,
-                    onBack = { currentDestination = DaymarkDestination.TODAY },
+                    onBack = { overlayScreen = OverlayScreen.NONE },
                     onClearHistory = viewModel::clearPastHistory
                 )
+            }
+
+            OverlayScreen.NONE -> {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = {
+                        Column {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp,
+                                windowInsets = WindowInsets.navigationBars
+                            ) {
+                                TickTab.entries.forEach { tab ->
+                                    val selected = activeTab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { activeTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(tab.labelRes),
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        modifier = Modifier.testTag(tab.testTag)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        when (activeTab) {
+                            TickTab.FOCUS -> {
+                                FocusScreen(
+                                    uiState = uiState,
+                                    userPhotoUrl = userPhotoUrl,
+                                    userInitial = userInitial,
+                                    onToggleTimer = viewModel::toggleFocusTimer,
+                                    onOpenNewTask = {
+                                        editingTask = null
+                                        showTaskComposer = true
+                                    },
+                                    onEditTask = { task ->
+                                        editingTask = task
+                                        showTaskComposer = true
+                                    },
+                                    onToggleTask = viewModel::toggleTaskCompletion,
+                                    onDeleteTask = viewModel::deleteTask,
+                                    onUndoDeleteTask = viewModel::undoDeleteTask,
+                                    onMoveToToday = viewModel::moveTaskToToday,
+                                    onMoveAllOverdueToToday = viewModel::moveAllOverdueToToday,
+                                    onOpenHistory = { overlayScreen = OverlayScreen.HISTORY },
+                                    onOpenReminders = { overlayScreen = OverlayScreen.REMINDERS },
+                                    onOpenAccount = { showAccountSheet = true },
+                                    onDismissError = viewModel::dismissError
+                                )
+                            }
+
+                            TickTab.STATS -> {
+                                StatsScreen(
+                                    uiState = uiState,
+                                    onSelectDate = viewModel::selectDate,
+                                    onStepMonth = viewModel::stepMonth,
+                                    onOpenTimelineForSelectedDate = { activeTab = TickTab.TIMELINE }
+                                )
+                            }
+
+                            TickTab.TIMELINE -> {
+                                TimelineScreen(
+                                    uiState = uiState,
+                                    onStepDate = viewModel::stepSelectedDate,
+                                    onJumpToToday = { viewModel.selectDate(uiState.todayIso) },
+                                    onStopLiveTimer = viewModel::stopAndSaveFocusTimer,
+                                    onLogManualSession = viewModel::logManualSession,
+                                    onUpdateSession = viewModel::updateFocusSession,
+                                    onDeleteSession = viewModel::deleteFocusSession,
+                                    onUndoDeleteSession = viewModel::undoDeleteSession
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    if (showComposer) {
+    if (showTaskComposer) {
         TaskComposerSheet(
             editingTask = editingTask,
             todayIso = uiState.todayIso,
             onDismiss = {
-                showComposer = false
+                showTaskComposer = false
                 editingTask = null
             },
-            onSave = { title, note, reminderMillis ->
+            onSave = { title, note, dueDate, reminderMillis ->
                 val target = editingTask
                 if (target == null) {
-                    viewModel.addTaskForToday(title, note, reminderMillis)
+                    viewModel.addTask(title, note, dueDate, reminderMillis)
                 } else {
-                    viewModel.updateTask(target, title, note, reminderMillis)
+                    viewModel.updateTask(target, title, note, dueDate, reminderMillis)
                 }
             },
             onDelete = { task -> viewModel.deleteTask(task) }
+        )
+    }
+
+    if (showAccountSheet) {
+        AccountSheet(
+            displayName = userDisplayName,
+            email = userEmail,
+            photoUrl = userPhotoUrl,
+            onDismiss = { showAccountSheet = false },
+            onSignOut = {
+                signOutUser(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    beforeSignOut = { viewModel.stopTimerBeforeSignOut() }
+                )
+            }
         )
     }
 }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Daymark"
+rootProject.name = "tick.sh"
 
 include(":app")

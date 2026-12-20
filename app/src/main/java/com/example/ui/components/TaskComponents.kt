@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Schedule
@@ -56,9 +55,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.CloudTask
 import com.example.data.LocalDay
-import com.example.data.TaskEntity
-import com.example.ui.OverdueTaskItem
+import com.example.ui.OverdueCloudTaskItem
 
 @Composable
 fun DaymarkCheckbox(
@@ -77,17 +76,14 @@ fun DaymarkCheckbox(
     )
 
     val fillColor by animateColorAsState(
-        targetValue = when {
-            checked -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surface
-        },
+        targetValue = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
         label = "checkbox_fill"
     )
 
     val borderColor by animateColorAsState(
         targetValue = when {
             checked -> MaterialTheme.colorScheme.primary
-            isOverdue -> MaterialTheme.colorScheme.error
+            isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
             else -> MaterialTheme.colorScheme.outline
         },
         label = "checkbox_border"
@@ -107,11 +103,11 @@ fun DaymarkCheckbox(
     ) {
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .size(22.dp)
                 .scale(scale)
                 .clip(CircleShape)
                 .background(fillColor)
-                .border(width = 1.75.dp, color = borderColor, shape = CircleShape),
+                .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
@@ -119,7 +115,7 @@ fun DaymarkCheckbox(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
@@ -128,33 +124,33 @@ fun DaymarkCheckbox(
 
 @Composable
 fun TaskRowCard(
-    task: TaskEntity,
+    task: CloudTask,
     todayIso: String,
     overdueLabel: String? = null,
+    showDueChip: Boolean = false,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onMoveToToday: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val isOverdue = overdueLabel != null && !task.isCompleted
+    val isOverdue = overdueLabel != null && !task.completed
     val contentAlpha by animateFloatAsState(
-        targetValue = if (task.isCompleted) 0.56f else 1f,
+        targetValue = if (task.completed) 0.55f else 1f,
         label = "task_alpha"
     )
 
     val cardColor = when {
-        isOverdue -> MaterialTheme.colorScheme.surface
-        task.isCompleted -> MaterialTheme.colorScheme.surfaceContainerLow
+        task.completed -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surface
     }
     val borderColor = when {
-        isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+        isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.24f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 
     val reminderText = task.reminderTimeMillis?.let { reminderMs ->
-        if (!task.isCompleted && reminderMs > System.currentTimeMillis()) {
+        if (!task.completed && reminderMs > System.currentTimeMillis()) {
             LocalDay.formatReminderTime(reminderMs, todayIso)
         } else {
             null
@@ -168,16 +164,16 @@ fun TaskRowCard(
             .testTag("task_item_card_${task.id}"),
         shape = MaterialTheme.shapes.medium,
         color = cardColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(0.75.dp, borderColor)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
+                .padding(start = 6.dp, top = 7.dp, end = 6.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DaymarkCheckbox(
-                checked = task.isCompleted,
+                checked = task.completed,
                 isOverdue = isOverdue,
                 onToggle = onToggle,
                 modifier = Modifier.testTag("task_checkbox_${task.id}")
@@ -192,7 +188,7 @@ fun TaskRowCard(
                 Text(
                     text = task.title,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        textDecoration = if (task.isCompleted) {
+                        textDecoration = if (task.completed) {
                             TextDecoration.LineThrough
                         } else {
                             TextDecoration.None
@@ -214,10 +210,10 @@ fun TaskRowCard(
                     )
                 }
 
-                if (isOverdue || reminderText != null) {
+                if (isOverdue || showDueChip || reminderText != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isOverdue && overdueLabel != null) {
@@ -231,6 +227,29 @@ fun TaskRowCard(
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
+                            }
+                        } else if (showDueChip && !task.completed) {
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CalendarToday,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = LocalDay.formatDueDateChip(task.dueDate, todayIso),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
@@ -248,7 +267,7 @@ fun TaskRowCard(
                                         imageVector = Icons.Rounded.Schedule,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp)
+                                        modifier = Modifier.size(11.dp)
                                     )
                                     Text(
                                         text = reminderText,
@@ -271,7 +290,7 @@ fun TaskRowCard(
                         imageVector = Icons.Rounded.EventRepeat,
                         contentDescription = stringResource(R.string.action_move_to_today),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -283,8 +302,8 @@ fun TaskRowCard(
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(R.string.action_delete),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    modifier = Modifier.size(20.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -293,12 +312,12 @@ fun TaskRowCard(
 
 @Composable
 fun OverdueSectionContainer(
-    overdueItems: List<OverdueTaskItem>,
+    overdueItems: List<OverdueCloudTaskItem>,
     todayIso: String,
-    onToggleTask: (Long) -> Unit,
-    onEditTask: (TaskEntity) -> Unit,
-    onDeleteTask: (TaskEntity) -> Unit,
-    onMoveToToday: (TaskEntity) -> Unit,
+    onToggleTask: (CloudTask) -> Unit,
+    onEditTask: (CloudTask) -> Unit,
+    onDeleteTask: (CloudTask) -> Unit,
+    onMoveToToday: (CloudTask) -> Unit,
     onMoveAllToToday: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -307,8 +326,8 @@ fun OverdueSectionContainer(
             .fillMaxWidth()
             .testTag("overdue_section"),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
     ) {
         Column(
             modifier = Modifier
@@ -328,7 +347,7 @@ fun OverdueSectionContainer(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(R.string.overdue_section_title).uppercase(),
@@ -370,7 +389,7 @@ fun OverdueSectionContainer(
                         task = item.task,
                         todayIso = todayIso,
                         overdueLabel = item.overdueLabel,
-                        onToggle = { onToggleTask(item.task.id) },
+                        onToggle = { onToggleTask(item.task) },
                         onEdit = { onEditTask(item.task) },
                         onDelete = { onDeleteTask(item.task) },
                         onMoveToToday = { onMoveToToday(item.task) }
@@ -389,7 +408,7 @@ fun EmptyTodayView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(horizontal = 24.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
@@ -397,12 +416,12 @@ fun EmptyTodayView(
             contentDescription = stringResource(R.string.empty_illustration_desc),
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .height(190.dp)
+                .fillMaxWidth(0.66f)
+                .height(155.dp)
                 .clip(MaterialTheme.shapes.large)
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = stringResource(R.string.empty_today_title),
@@ -411,7 +430,7 @@ fun EmptyTodayView(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = stringResource(R.string.empty_today_subtitle),
@@ -420,7 +439,7 @@ fun EmptyTodayView(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Button(
             onClick = onAddClick,
@@ -434,7 +453,7 @@ fun EmptyTodayView(
             Text(
                 text = stringResource(R.string.action_new_task),
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
     }
@@ -447,19 +466,19 @@ fun AllDoneTodayBanner(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
@@ -468,7 +487,7 @@ fun AllDoneTodayBanner(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Column {

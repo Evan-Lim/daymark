@@ -15,6 +15,7 @@ import com.example.R
 import com.example.data.AppDatabase
 import com.example.data.LocalDay
 import com.example.data.TaskRepository
+import com.example.data.TickCloudRepository
 import com.example.reminder.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +49,11 @@ class DaymarkWidgetProvider : AppWidgetProvider() {
                         val appContext = context.applicationContext
                         val repo = TaskRepository(AppDatabase.getInstance(appContext).taskDao())
                         val updated = repo.toggleCompletion(taskId)
-                        if (updated?.isCompleted == true) {
+                        if (updated != null && updated.isCompleted) {
                             ReminderScheduler.cancelTaskReminder(appContext, taskId)
+                            if (updated.cloudId.isNotBlank()) {
+                                TickCloudRepository(appContext).markTaskCompletedByCloudId(updated.cloudId)
+                            }
                         }
                         val manager = AppWidgetManager.getInstance(appContext)
                         val ids = manager.getAppWidgetIds(
@@ -107,26 +111,23 @@ class DaymarkWidgetProvider : AppWidgetProvider() {
                 append(" · ")
                 when {
                     activeTasks.isEmpty() -> append(context.getString(R.string.widget_all_done_label))
-                    todayCount > 0 -> append("$todayCount left today")
+                    todayCount > 0 -> append("$todayCount remaining")
                     else -> append("Review overdue")
                 }
             }
 
             appWidgetIds.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_daymark)
+                views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name))
                 views.setTextViewText(R.id.widget_subtitle, subtitleText)
 
                 if (overdueCount > 0) {
                     views.setViewVisibility(R.id.widget_overdue_badge, View.VISIBLE)
-                    views.setTextViewText(
-                        R.id.widget_overdue_badge,
-                        "$overdueCount overdue"
-                    )
+                    views.setTextViewText(R.id.widget_overdue_badge, "$overdueCount overdue")
                 } else {
                     views.setViewVisibility(R.id.widget_overdue_badge, View.GONE)
                 }
 
-                // Header opens main Today screen
                 val openAppIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
@@ -138,7 +139,6 @@ class DaymarkWidgetProvider : AppWidgetProvider() {
                 )
                 views.setOnClickPendingIntent(R.id.widget_header, openAppPending)
 
-                // Quick Add (+) button opens task composer immediately
                 val quickAddIntent = Intent(context, MainActivity::class.java).apply {
                     action = MainActivity.ACTION_QUICK_ADD
                     putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
@@ -152,7 +152,6 @@ class DaymarkWidgetProvider : AppWidgetProvider() {
                 )
                 views.setOnClickPendingIntent(R.id.widget_quick_add_btn, quickAddPending)
 
-                // Scrollable ListView backed by RemoteViewsService
                 val serviceIntent = Intent(context, DaymarkWidgetService::class.java).apply {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                     data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
@@ -160,7 +159,6 @@ class DaymarkWidgetProvider : AppWidgetProvider() {
                 views.setRemoteAdapter(R.id.widget_task_list, serviceIntent)
                 views.setEmptyView(R.id.widget_task_list, R.id.widget_empty_view)
 
-                // Explicit broadcast template for checking off rows interactively
                 val toggleTemplateIntent = Intent(context, DaymarkWidgetProvider::class.java).apply {
                     action = ACTION_TOGGLE_TASK
                 }

@@ -3,10 +3,13 @@ package com.example.reminder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.data.ActiveTimerRepository
 import com.example.data.AppDatabase
 import com.example.data.LocalDay
 import com.example.data.ReminderPreferencesRepository
 import com.example.data.TaskRepository
+import com.example.data.TickCloudRepository
+import com.example.timer.FocusTimerService
 import com.example.widget.DaymarkWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +39,15 @@ class ReminderReceiver : BroadcastReceiver() {
 
                     ACTION_MARK_TASK_DONE -> {
                         val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                        val cloudId = intent.getStringExtra(EXTRA_CLOUD_TASK_ID).orEmpty()
                         if (taskId > 0L) {
                             repo.markTaskCompleted(taskId)
                             ReminderScheduler.cancelTaskReminder(appContext, taskId)
-                            DaymarkWidgetProvider.refreshAll(appContext)
                         }
+                        if (cloudId.isNotBlank()) {
+                            TickCloudRepository(appContext).markTaskCompletedByCloudId(cloudId)
+                        }
+                        DaymarkWidgetProvider.refreshAll(appContext)
                     }
 
                     ACTION_DAILY_NUDGE -> {
@@ -85,6 +92,12 @@ class ReminderReceiver : BroadcastReceiver() {
                     Intent.ACTION_TIMEZONE_CHANGED -> {
                         ReminderScheduler.rescheduleAll(appContext)
                         DaymarkWidgetProvider.refreshAll(appContext)
+                        // Restore active focus timer foreground notification if user had one running
+                        val timerState = ActiveTimerRepository(appContext).getCurrentState()
+                        val startMs = timerState.startTimeMillis
+                        if (timerState.isRunning && startMs != null) {
+                            FocusTimerService.start(appContext, startMs)
+                        }
                     }
                 }
             } finally {
@@ -100,5 +113,6 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_MARK_TASK_DONE = "com.example.action.MARK_TASK_DONE"
         const val ACTION_MIDNIGHT_ROLLOVER = "com.example.action.MIDNIGHT_ROLLOVER"
         const val EXTRA_TASK_ID = "extra_task_id"
+        const val EXTRA_CLOUD_TASK_ID = "extra_cloud_task_id"
     }
 }

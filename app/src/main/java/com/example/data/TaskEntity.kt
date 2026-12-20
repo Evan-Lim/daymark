@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 data class TaskEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
+    val cloudId: String = "",
     val title: String,
     val note: String = "",
     val dueDate: String = LocalDay.today(),
