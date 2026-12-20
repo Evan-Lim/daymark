@@ -155,6 +155,8 @@ fun StatsScreen(
                         cells = monthCells,
                         dailyTotals = uiState.monthDailyTotals,
                         monthTotalSeconds = uiState.monthTotalSeconds,
+                        monthDailyAverageSeconds = uiState.monthDailyAverageSeconds,
+                        monthBestDaySeconds = uiState.monthBestDaySeconds,
                         todayIso = uiState.todayIso,
                         selectedDateIso = uiState.selectedDateIso,
                         onSelectDate = onSelectDate,
@@ -525,6 +527,8 @@ private fun MonthlyHeatmapCard(
     cells: List<LocalDay.MonthGridCell>,
     dailyTotals: Map<String, Long>,
     monthTotalSeconds: Long,
+    monthDailyAverageSeconds: Long,
+    monthBestDaySeconds: Long,
     todayIso: String,
     selectedDateIso: String,
     onSelectDate: (String) -> Unit,
@@ -586,7 +590,38 @@ private fun MonthlyHeatmapCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 3-metric monthly summary strip matching Weekly view
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                    .padding(vertical = 8.dp, horizontal = 6.dp)
+                    .testTag("stats_month_summary_bar"),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_month_total),
+                    value = LocalDay.formatMonthlyTotal(monthTotalSeconds),
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_daily_avg),
+                    value = LocalDay.formatMonthlyTotal(monthDailyAverageSeconds),
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklySummaryMetric(
+                    label = stringResource(R.string.stats_best_day),
+                    value = LocalDay.formatMonthlyTotal(monthBestDaySeconds),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 WEEKDAY_LABELS.forEach { label ->

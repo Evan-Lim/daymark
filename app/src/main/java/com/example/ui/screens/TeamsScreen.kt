@@ -566,7 +566,7 @@ private fun TeamSummaryCard(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$memberCount members",
+                    text = if (memberCount == 1) "1 member" else "$memberCount members",
                     fontFamily = JetBrainsMonoFamily,
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -639,20 +639,24 @@ private fun TeamDetailContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val subtitleText = buildString {
-                        append("${members.size} members · $liveCount studying")
-                        if (!customTeam?.description.isNullOrBlank()) {
-                            append(" · ${customTeam!!.description}")
-                        }
-                    }
+                    val memberLabel = if (members.size == 1) "1 member" else "${members.size} members"
                     Text(
-                        text = subtitleText,
+                        text = "$memberLabel · $liveCount studying",
                         fontFamily = JetBrainsMonoFamily,
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!customTeam?.description.isNullOrBlank()) {
+                        Text(
+                            text = customTeam!!.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (customTeam != null) {
                     IconButton(
@@ -753,9 +757,9 @@ private fun TeamDetailContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = if (selectedPeriod == TeamPeriod.WEEKLY) {
@@ -763,14 +767,19 @@ private fun TeamDetailContent(
                             } else {
                                 currentMonthLabel
                             },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = stringResource(R.string.period_reset_hint),
                             fontFamily = JetBrainsMonoFamily,
                             fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

@@ -118,6 +118,8 @@ data class TickUiState(
     val selectedDateIso: String = LocalDay.today(),
     val monthDailyTotals: Map<String, Long> = emptyMap(),
     val monthTotalSeconds: Long = 0L,
+    val monthDailyAverageSeconds: Long = 0L,
+    val monthBestDaySeconds: Long = 0L,
     val weekDailyTotals: List<Pair<String, Long>> = emptyList(),
     val weekTotalSeconds: Long = 0L,
     val weekDailyAverageSeconds: Long = 0L,
@@ -413,6 +415,19 @@ class TickViewModel(
             dailyTotalsMap[todayIso] = (dailyTotalsMap[todayIso] ?: 0L) + liveTodaySec
         }
         val monthTotalSec = dailyTotalsMap.values.sum()
+        val monthBestDaySec = dailyTotalsMap.values.maxOrNull() ?: 0L
+        val (todayY, todayM, todayD) = LocalDay.parseYmd(todayIso)
+        val daysInSelectedMonth = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.YEAR, selYear)
+            set(java.util.Calendar.MONTH, selMonth - 1)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+        val elapsedDaysInMonth = if (selYear == todayY && selMonth == todayM) {
+            todayD.coerceIn(1, daysInSelectedMonth)
+        } else {
+            daysInSelectedMonth
+        }
+        val monthDailyAvgSec = if (elapsedDaysInMonth > 0) monthTotalSec / elapsedDaysInMonth else 0L
 
         // Weekly Mon–Sun totals (5:00 AM study-day anchored)
         val weekDays = LocalDay.weekDaysIso(selectedWeekStartIso)
@@ -519,6 +534,8 @@ class TickViewModel(
             selectedDateIso = selectedDateIso,
             monthDailyTotals = dailyTotalsMap,
             monthTotalSeconds = monthTotalSec,
+            monthDailyAverageSeconds = monthDailyAvgSec,
+            monthBestDaySeconds = monthBestDaySec,
             weekDailyTotals = weekDailyTotals,
             weekTotalSeconds = weekTotalSec,
             weekDailyAverageSeconds = weekDailyAvgSec,

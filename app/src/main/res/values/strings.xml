@@ -45,6 +45,7 @@
     <string name="stats_sessions_count">Sessions</string>
     <string name="stats_tasks_completed">Tasks done</string>
     <string name="stats_no_activity">No focus logged on this day</string>
+    <string name="stats_month_total">Month total</string>
     <string name="stats_week_total">Week total</string>
     <string name="stats_daily_avg">Daily avg</string>
     <string name="stats_best_day">Best day</string>
