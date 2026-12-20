@@ -1,0 +1,6 @@
+{
+  "name": "Daymark",
+  "description": "Minimal light-mode Material 3 daily task manager with Inter typography, automatic today due dates, overdue rollover, reminders, local storage, and an interactive homescreen checklist widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

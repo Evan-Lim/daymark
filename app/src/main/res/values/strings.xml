@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">Daymark</string>
+
+    <!-- Navigation & Headers -->
+    <string name="today_title">Today</string>
+    <string name="overdue_section_title">Overdue</string>
+    <string name="today_section_title">Due today</string>
+    <string name="completed_today_section_title">Completed today</string>
+    <string name="history_title">History</string>
+    <string name="reminders_title">Reminders</string>
+
+    <!-- Actions & Accessibility -->
+    <string name="action_new_task">New task</string>
+    <string name="action_add_task">Add task</string>
+    <string name="action_save_changes">Save changes</string>
+    <string name="action_move_to_today">Move to today</string>
+    <string name="action_move_all_to_today">Move all to today</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Set time</string>
+    <string name="action_clear_reminder">Clear</string>
+    <string name="action_back">Navigate back</string>
+    <string name="action_open_history">Completed history</string>
+    <string name="action_open_reminders">Reminder settings</string>
+    <string name="action_mark_complete">Mark task complete</string>
+    <string name="action_mark_incomplete">Mark task incomplete</string>
+    <string name="action_edit_task">Edit task</string>
+
+    <!-- Task Composer -->
+    <string name="composer_new_title">New task for today</string>
+    <string name="composer_edit_title">Edit task</string>
+    <string name="composer_due_today_badge">Due today</string>
+    <string name="composer_title_label">What needs to be done today?</string>
+    <string name="composer_note_label">Short note (optional)</string>
+    <string name="composer_reminder_section">Reminder</string>
+    <string name="composer_preset_none">No reminder</string>
+    <string name="composer_preset_one_hour">In 1 hr</string>
+    <string name="composer_preset_evening">5:00 PM</string>
+    <string name="composer_preset_night">8:00 PM</string>
+    <string name="composer_preset_custom">Pick time</string>
+
+    <!-- Empty States & Feedback -->
+    <string name="empty_today_title">A clean page for today</string>
+    <string name="empty_today_subtitle">Every task you add is due today. Check it off before midnight to stay clear.</string>
+    <string name="empty_illustration_desc">Minimal notebook with a sage eucalyptus leaf and pen</string>
+    <string name="all_done_title">All clear for today</string>
+    <string name="all_done_subtitle">Everything on today\'s list is checked off.</string>
+    <string name="empty_history_title">No past days yet</string>
+    <string name="empty_history_subtitle">Tasks you complete on previous days will be archived neatly here.</string>
+    <string name="snackbar_task_deleted">Task deleted</string>
+    <string name="snackbar_moved_to_today">Moved to today</string>
+    <string name="snackbar_widget_pinned">Widget pin request sent to your home screen</string>
+    <string name="snackbar_widget_pin_unsupported">Long-press your home screen to add the Daymark widget</string>
+
+    <!-- Reminders & Notifications -->
+    <string name="notif_channel_tasks_name">Task Reminders</string>
+    <string name="notif_channel_tasks_desc">Time-specific reminders for individual daily tasks</string>
+    <string name="notif_channel_daily_name">Daily Check-In</string>
+    <string name="notif_channel_daily_desc">End-of-day nudges and morning overdue summaries</string>
+    <string name="notif_action_mark_done">Mark done</string>
+    <string name="notif_task_reminder_subtitle">Due today — tap to review or mark done</string>
+    <string name="notif_daily_nudge_title">Unfinished tasks for today</string>
+    <string name="notif_morning_overdue_title">Overdue tasks waiting</string>
+
+    <!-- Preferences -->
+    <string name="pref_notifications_permission_title">Allow notifications</string>
+    <string name="pref_notifications_permission_body">Enable notifications so Daymark can remind you before today\'s tasks become overdue.</string>
+    <string name="pref_notifications_enable_btn">Allow</string>
+    <string name="pref_daily_nudge_title">Daily evening nudge</string>
+    <string name="pref_daily_nudge_desc">Reminds you only if unchecked tasks remain before the day ends</string>
+    <string name="pref_morning_overdue_title">Morning overdue check-in</string>
+    <string name="pref_morning_overdue_desc">Notifies you in the morning if any tasks rolled over from yesterday</string>
+    <string name="pref_widget_card_title">Home screen checklist</string>
+    <string name="pref_widget_card_desc">Check off today\'s tasks and add new ones directly from your home screen.</string>
+    <string name="pref_widget_pin_button">Add widget</string>
+    <string name="pref_change_time">Change time</string>
+
+    <!-- Homescreen Widget -->
+    <string name="widget_description">Interactive daily checklist with overdue count and quick add</string>
+    <string name="widget_quick_add_desc">Quick add task for today</string>
+    <string name="widget_empty_text">All clear for today. Tap + to add a task.</string>
+    <string name="widget_all_done_label">All clear</string>
+</resources>
