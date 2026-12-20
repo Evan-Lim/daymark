@@ -160,4 +160,36 @@
     <string name="dday_past_section">Past</string>
     <string name="dday_empty_sheet">No exam dates saved yet. Add your exams and the closest one will appear on your home screen.</string>
     <string name="dday_manage_desc">Manage exam D-Day dates</string>
+
+    <!-- Teams & Profiles -->
+    <string name="tab_teams">Teams</string>
+    <string name="teams_title">Teams</string>
+    <string name="teams_global_name">tick.sh Global</string>
+    <string name="teams_global_subtitle">All active tick.sh members</string>
+    <string name="teams_my_section">Your Teams</string>
+    <string name="teams_empty_custom">No custom teams yet. Create a study group or join one with an invite link or code.</string>
+    <string name="teams_create_or_join_desc">Create or join team</string>
+    <string name="teams_edit_profile_desc">Edit public profile</string>
+    <string name="teams_admin_panel_desc">Admin moderation panel</string>
+    <string name="teams_share_invite_desc">Team invite link</string>
+    <string name="teams_join_tab">Join</string>
+    <string name="teams_create_tab">Create</string>
+    <string name="teams_join_hint">Paste invite link or 6-char code</string>
+    <string name="teams_join_button">Join team</string>
+    <string name="teams_create_name_hint">Team name</string>
+    <string name="teams_create_desc_hint">Short description (optional)</string>
+    <string name="teams_create_button">Create team</string>
+    <string name="teams_copy_link">Copy link</string>
+    <string name="teams_share_link">Share invite</string>
+    <string name="teams_leave_button">Leave team</string>
+    <string name="teams_delete_button">Delete team</string>
+    <string name="teams_profile_title">Public profile</string>
+    <string name="teams_display_name_label">Display name</string>
+    <string name="teams_bio_label">Bio (optional)</string>
+    <string name="teams_moderation_note">Tasks, exam D-Days, and email are always private. Avoid sharing emails, phone numbers, or links.</string>
+    <string name="teams_banned_notice">Your public Teams profile is restricted by a moderator. Your personal timer and tasks still work normally.</string>
+    <string name="teams_admin_title">Moderation</string>
+    <string name="teams_badge_owner_desc">Owner</string>
+    <string name="teams_badge_admin_desc">Admin</string>
 </resources>
+

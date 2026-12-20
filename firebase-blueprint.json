@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated tick.sh user profile supporting multi-user isolation and future social features.",
+      "description": "Authenticated tick.sh private user profile (owner-only, contains email PII).",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID of the user." },
@@ -18,7 +18,7 @@
     },
     "CloudTask": {
       "title": "CloudTask",
-      "description": "User-scoped task with configurable due date (defaulting to current 5AM study day) and optional reminder.",
+      "description": "Private user-scoped task with configurable due date and optional reminder.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner UID matching parent userId." },
@@ -37,7 +37,7 @@
     },
     "FocusSession": {
       "title": "FocusSession",
-      "description": "Logged focus timer session anchored to a 5:00 AM study day for statistics and timeline.",
+      "description": "Private logged focus timer session anchored to a 5:00 AM study day.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner UID matching parent userId." },
@@ -55,7 +55,7 @@
     },
     "ExamDate": {
       "title": "ExamDate",
-      "description": "User-saved exam D-Day date; the closest upcoming exam is featured on the Focus screen.",
+      "description": "Private user-saved exam D-Day date; strictly owner-only.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner UID matching parent userId." },
@@ -66,24 +66,102 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "title", "examDate", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public study profile visible to Global and Custom Teams (never contains email, tasks, or exams).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the member." },
+        "displayName": { "type": "string", "description": "Public display name (2-28 chars)." },
+        "bio": { "type": "string", "description": "Short public study bio (0-120 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL." },
+        "badge": { "type": "string", "enum": ["owner", "admin", "member"], "description": "Role badge controlled by Owner/rules." },
+        "visibility": { "type": "string", "enum": ["global", "banned"], "description": "Active global team visibility or banned moderation state." },
+        "banned": { "type": "boolean", "description": "Whether account is banned from Teams." },
+        "studying": { "type": "boolean", "description": "True when the member's focus timer is currently running." },
+        "activeSessionStartMillis": { "type": "integer", "description": "Optional epoch millis when live focus session started." },
+        "todayStudyDate": { "type": "string", "description": "5:00 AM-anchored study date (YYYY-MM-DD) for todayStudySeconds." },
+        "todayStudySeconds": { "type": "integer", "description": "Logged focus seconds for todayStudyDate." },
+        "recentDailySeconds": { "type": "object", "description": "Bounded map (max 7 entries) of recent YYYY-MM-DD study totals in seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "displayName", "bio", "badge", "visibility", "banned", "studying", "todayStudyDate", "todayStudySeconds", "recentDailySeconds", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Owner-managed admin appointment record granting moderation permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Appointed admin UID." },
+        "grantedBy": { "type": "string", "description": "Owner UID who granted admin role." },
+        "active": { "type": "boolean", "description": "Always true while document exists." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "grantedBy", "active", "createdAt"]
+    },
+    "StudyTeam": {
+      "title": "StudyTeam",
+      "description": "Custom invite-only study team with bounded member list (max 50).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Team display name (2-32 chars)." },
+        "description": { "type": "string", "description": "Short team description (0-80 chars)." },
+        "inviteCode": { "type": "string", "description": "Unique 6-character uppercase alphanumeric invite code." },
+        "creatorUid": { "type": "string", "description": "UID of the user who created the team." },
+        "memberUids": { "type": "array", "description": "Bounded list (1-50) of member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "description", "inviteCode", "creatorUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "TeamInvite": {
+      "title": "TeamInvite",
+      "description": "Exact-key invite lookup mapping a 6-character code to a custom StudyTeam (non-listable).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "6-character uppercase alphanumeric invite code." },
+        "teamId": { "type": "string", "description": "Target custom team document ID." },
+        "teamName": { "type": "string", "description": "Display name of the team for invite preview." },
+        "creatorUid": { "type": "string", "description": "Creator UID of the team." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["code", "teamId", "teamName", "creatorUid", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Authenticated user profile and aggregate stats."
+      "description": "Private authenticated user profile (owner-only)."
     },
     "/users/{userId}/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/CloudTask" },
-      "description": "User's synced tasks with due dates and reminders."
+      "description": "Private user tasks with due dates and reminders (owner-only)."
     },
     "/users/{userId}/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/FocusSession" },
-      "description": "User's logged focus sessions for monthly heatmap stats and 5AM-5AM timeline."
+      "description": "Private logged focus sessions (owner-only)."
     },
     "/users/{userId}/exams/{examId}": {
       "schema": { "$ref": "#/entities/ExamDate" },
-      "description": "User's saved exam D-Day dates."
+      "description": "Private exam D-Day dates (owner-only)."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public study profile and 7-day study totals visible to Teams (zero PII)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Owner-controlled registry of appointed moderators/admins."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/StudyTeam" },
+      "description": "Private invite-only custom study teams readable only by members and admins."
+    },
+    "/teamInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/TeamInvite" },
+      "description": "Exact-key invite lookup for joining a custom study team via link or code."
     }
   }
 }

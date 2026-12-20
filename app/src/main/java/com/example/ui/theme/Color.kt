@@ -85,3 +85,10 @@ val DarkHeatmapLevel2 = Color(0xFF314B38)
 val DarkHeatmapLevel3 = Color(0xFF486D52)
 val DarkHeatmapLevel4 = Color(0xFF6B9676)
 val DarkHeatmapLevel5 = Color(0xFF95BF9E)
+
+// Minimalist Role Badge Accents (Owner = Warm Amber, Admin = Theme Primary Sage)
+val OwnerAmberLight = Color(0xFFB37926)
+val OwnerAmberContainerLight = Color(0xFFF6ECDB)
+val OwnerAmberDark = Color(0xFFE0A958)
+val OwnerAmberContainerDark = Color(0xFF332818)
+

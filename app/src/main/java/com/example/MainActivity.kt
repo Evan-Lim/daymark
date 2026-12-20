@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.ViewTimeline
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.ViewTimeline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,16 +53,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.authStateFlow
-import com.example.auth.findActivity
 import com.example.auth.signOutUser
 import com.example.data.ActiveTimerRepository
 import com.example.data.AppDatabase
+import com.example.data.BADGE_MEMBER
 import com.example.data.CloudTask
+import com.example.data.ContentModerationValidator
 import com.example.data.ReminderPreferencesRepository
+import com.example.data.TeamsRepository
 import com.example.data.TickCloudRepository
 import com.example.reminder.NotificationHelper
+import com.example.ui.TeamsViewModel
 import com.example.ui.TickViewModel
 import com.example.ui.components.AccountSheet
+import com.example.ui.components.EditPublicProfileSheet
 import com.example.ui.components.ExamDdaySheet
 import com.example.ui.components.TaskComposerSheet
 import com.example.ui.screens.AuthScreen
@@ -68,6 +74,7 @@ import com.example.ui.screens.FocusScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.RemindersScreen
 import com.example.ui.screens.StatsScreen
+import com.example.ui.screens.TeamsScreen
 import com.example.ui.screens.TimelineScreen
 import com.example.ui.theme.DaymarkTheme
 import com.google.firebase.Firebase
@@ -101,6 +108,12 @@ private enum class TickTab(
         selectedIcon = Icons.Rounded.ViewTimeline,
         unselectedIcon = Icons.Outlined.ViewTimeline,
         testTag = "nav_tab_timeline"
+    ),
+    TEAMS(
+        labelRes = R.string.tab_teams,
+        selectedIcon = Icons.Rounded.Groups,
+        unselectedIcon = Icons.Outlined.Groups,
+        testTag = "nav_tab_teams"
     )
 }
 
@@ -113,6 +126,9 @@ class MainActivity : ComponentActivity() {
     private val _pendingQuickAdd = MutableStateFlow(false)
     private val pendingQuickAdd = _pendingQuickAdd.asStateFlow()
 
+    private val _pendingTeamInvite = MutableStateFlow<String?>(null)
+    private val pendingTeamInvite = _pendingTeamInvite.asStateFlow()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applySystemBars(darkMode = false)
@@ -123,6 +139,8 @@ class MainActivity : ComponentActivity() {
             TickRoot(
                 pendingQuickAddFlow = pendingQuickAdd,
                 onConsumeQuickAdd = { _pendingQuickAdd.value = false },
+                pendingTeamInviteFlow = pendingTeamInvite,
+                onConsumeTeamInvite = { _pendingTeamInvite.value = null },
                 onDarkModeChanged = { isDark -> applySystemBars(isDark) }
             )
         }
@@ -154,6 +172,12 @@ class MainActivity : ComponentActivity() {
             _pendingQuickAdd.value = true
             intent.removeExtra(EXTRA_OPEN_QUICK_ADD)
         }
+        val uriString = intent.data?.toString()
+        if (!uriString.isNullOrBlank() && uriString.startsWith("ticksh://join", ignoreCase = true)) {
+            ContentModerationValidator.extractInviteCode(uriString)?.let { code ->
+                _pendingTeamInvite.value = code
+            }
+        }
     }
 
     companion object {
@@ -166,6 +190,8 @@ class MainActivity : ComponentActivity() {
 private fun TickRoot(
     pendingQuickAddFlow: StateFlow<Boolean>,
     onConsumeQuickAdd: () -> Unit,
+    pendingTeamInviteFlow: StateFlow<String?>,
+    onConsumeTeamInvite: () -> Unit,
     onDarkModeChanged: (Boolean) -> Unit
 ) {
     val currentUser by remember { Firebase.auth.authStateFlow() }
@@ -183,6 +209,8 @@ private fun TickRoot(
                 user = user,
                 pendingQuickAddFlow = pendingQuickAddFlow,
                 onConsumeQuickAdd = onConsumeQuickAdd,
+                pendingTeamInviteFlow = pendingTeamInviteFlow,
+                onConsumeTeamInvite = onConsumeTeamInvite,
                 onDarkModeChanged = onDarkModeChanged
             )
         }
@@ -194,6 +222,8 @@ private fun AuthenticatedTickApp(
     user: FirebaseUser,
     pendingQuickAddFlow: StateFlow<Boolean>,
     onConsumeQuickAdd: () -> Unit,
+    pendingTeamInviteFlow: StateFlow<String?>,
+    onConsumeTeamInvite: () -> Unit,
     onDarkModeChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -219,9 +249,47 @@ private fun AuthenticatedTickApp(
         }
     )
 
+    val teamsViewModel: TeamsViewModel = viewModel(
+        key = "teams_${user.uid}",
+        factory = viewModelFactory {
+            initializer {
+                val dbId = appContext.getString(R.string.firestore_database_id)
+                val firestore = FirebaseFirestore.getInstance(dbId)
+                TeamsViewModel(
+                    currentUserId = user.uid,
+                    userEmail = user.email ?: "",
+                    isEmailVerified = user.isEmailVerified,
+                    repository = TeamsRepository(firestore)
+                )
+            }
+        }
+    )
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val teamsState by teamsViewModel.uiState.collectAsStateWithLifecycle()
     val pendingQuickAdd by pendingQuickAddFlow.collectAsStateWithLifecycle()
     val vmQuickAdd by viewModel.openQuickAddRequest.collectAsStateWithLifecycle()
+    val pendingInviteCode by pendingTeamInviteFlow.collectAsStateWithLifecycle()
+
+    // Sync live focus status & 7-day study totals to public profile (never tasks, exams, or email)
+    LaunchedEffect(
+        uiState.isLoaded,
+        uiState.isStudying,
+        uiState.activeSessionStartMillis,
+        uiState.todayIso,
+        uiState.loggedTodaySeconds,
+        uiState.recentSevenDayTotals
+    ) {
+        if (uiState.isLoaded) {
+            teamsViewModel.syncMyStudyStatus(
+                studying = uiState.isStudying,
+                activeSessionStartMillis = uiState.activeSessionStartMillis,
+                todayStudyDate = uiState.todayIso,
+                loggedTodaySeconds = uiState.loggedTodaySeconds,
+                recentDailySeconds = uiState.recentSevenDayTotals
+            )
+        }
+    }
 
     // Dynamic Focus Dark Mode: dark while timer is moving, light when stopped
     val isDarkFocus = uiState.isStudying
@@ -234,6 +302,7 @@ private fun AuthenticatedTickApp(
     var showTaskComposer by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<CloudTask?>(null) }
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showEditPublicProfileFromAccount by remember { mutableStateOf(false) }
     var showExamSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(pendingQuickAdd, vmQuickAdd) {
@@ -247,11 +316,21 @@ private fun AuthenticatedTickApp(
         }
     }
 
-    val userDisplayName = user.displayName ?: ""
+    LaunchedEffect(pendingInviteCode) {
+        if (!pendingInviteCode.isNullOrBlank()) {
+            overlayScreen = OverlayScreen.NONE
+            activeTab = TickTab.TEAMS
+        }
+    }
+
+    val publicDisplayName = teamsState.myProfile?.displayName?.ifBlank { user.displayName ?: "" }
+        ?: (user.displayName ?: "")
+    val publicBio = teamsState.myProfile?.bio ?: ""
+    val publicBadge = teamsState.myProfile?.badge ?: BADGE_MEMBER
     val userEmail = user.email ?: ""
     val userPhotoUrl = user.photoUrl?.toString()
-    val userInitial = remember(userDisplayName, userEmail) {
-        val src = userDisplayName.trim().ifEmpty { userEmail.trim() }
+    val userInitial = remember(publicDisplayName, userEmail) {
+        val src = publicDisplayName.trim().ifEmpty { userEmail.trim() }
         src.firstOrNull()?.uppercaseChar()?.toString() ?: "T"
     }
 
@@ -382,6 +461,35 @@ private fun AuthenticatedTickApp(
                                         onUndoDeleteSession = viewModel::undoDeleteSession
                                     )
                                 }
+
+                                TickTab.TEAMS -> {
+                                    TeamsScreen(
+                                        uiState = teamsState,
+                                        pendingInviteCode = pendingInviteCode,
+                                        onConsumePendingInvite = onConsumeTeamInvite,
+                                        onOpenTeam = teamsViewModel::openTeam,
+                                        onCloseTeamDetail = teamsViewModel::closeTeamDetail,
+                                        onStepDate = teamsViewModel::stepSelectedDate,
+                                        onJumpToToday = teamsViewModel::jumpSelectedDateToToday,
+                                        onUpdateProfile = { name, bio, done ->
+                                            teamsViewModel.updateMyPublicIdentity(name, bio, done)
+                                        },
+                                        onCreateTeam = { name, desc, done ->
+                                            teamsViewModel.createCustomTeam(name, desc) { done() }
+                                        },
+                                        onJoinTeam = { code, done ->
+                                            teamsViewModel.joinTeamByInvite(code, done)
+                                        },
+                                        onLeaveTeam = teamsViewModel::leaveTeam,
+                                        onKickMember = teamsViewModel::kickMember,
+                                        onDeleteTeam = teamsViewModel::deleteTeam,
+                                        onResetProfile = teamsViewModel::moderateResetProfile,
+                                        onSetBanned = teamsViewModel::moderateSetBanned,
+                                        onSetAdminRole = teamsViewModel::ownerSetAdminRole,
+                                        onDismissFeedback = teamsViewModel::dismissFeedback,
+                                        onDismissError = teamsViewModel::dismissError
+                                    )
+                                }
                             }
                         }
                     }
@@ -423,16 +531,34 @@ private fun AuthenticatedTickApp(
 
         if (showAccountSheet) {
             AccountSheet(
-                displayName = userDisplayName,
+                displayName = publicDisplayName,
+                bio = publicBio,
+                badge = publicBadge,
+                isBanned = teamsState.isBanned,
                 email = userEmail,
                 photoUrl = userPhotoUrl,
                 onDismiss = { showAccountSheet = false },
+                onEditPublicProfile = { showEditPublicProfileFromAccount = true },
                 onSignOut = {
                     signOutUser(
                         credentialManager = credentialManager,
                         scope = scope,
                         beforeSignOut = { viewModel.stopTimerBeforeSignOut() }
                     )
+                }
+            )
+        }
+
+        if (showEditPublicProfileFromAccount) {
+            EditPublicProfileSheet(
+                initialDisplayName = publicDisplayName,
+                initialBio = publicBio,
+                isBusy = teamsState.isBusy,
+                onDismiss = { showEditPublicProfileFromAccount = false },
+                onSave = { name, bio ->
+                    teamsViewModel.updateMyPublicIdentity(name, bio) {
+                        showEditPublicProfileFromAccount = false
+                    }
                 }
             )
         }

@@ -19,12 +19,19 @@ data class ActiveTimerState(
     val startTimeMillis: Long? = null,
     val userId: String? = null,
     val cachedStudyDate: String? = null,
-    val cachedLoggedSecondsToday: Long = 0L
+    val cachedLoggedSecondsToday: Long = 0L,
+    val closestExamDateIso: String? = null
 ) {
     val isRunning: Boolean get() = startTimeMillis != null && !userId.isNullOrBlank()
 
     fun loggedSecondsFor(todayIso: String): Long {
         return if (cachedStudyDate == todayIso) cachedLoggedSecondsToday else 0L
+    }
+
+    fun ddayBadgeFor(todayIso: String): String? {
+        val target = closestExamDateIso ?: return null
+        if (target < todayIso) return null
+        return LocalDay.formatDdayBadge(target, todayIso)
     }
 }
 
@@ -34,6 +41,7 @@ class ActiveTimerRepository(private val context: Context) {
         val USER_ID = stringPreferencesKey("active_user_id")
         val CACHED_STUDY_DATE = stringPreferencesKey("cached_study_date")
         val CACHED_LOGGED_SECONDS = longPreferencesKey("cached_logged_seconds_today")
+        val CLOSEST_EXAM_DATE_ISO = stringPreferencesKey("closest_exam_date_iso")
     }
 
     val timerStateFlow: Flow<ActiveTimerState> = context.timerDataStore.data.map { prefs ->
@@ -41,7 +49,8 @@ class ActiveTimerRepository(private val context: Context) {
             startTimeMillis = prefs[Keys.START_TIME_MILLIS],
             userId = prefs[Keys.USER_ID],
             cachedStudyDate = prefs[Keys.CACHED_STUDY_DATE],
-            cachedLoggedSecondsToday = prefs[Keys.CACHED_LOGGED_SECONDS] ?: 0L
+            cachedLoggedSecondsToday = prefs[Keys.CACHED_LOGGED_SECONDS] ?: 0L,
+            closestExamDateIso = prefs[Keys.CLOSEST_EXAM_DATE_ISO]
         )
     }
 
@@ -58,6 +67,16 @@ class ActiveTimerRepository(private val context: Context) {
         context.timerDataStore.edit { prefs ->
             prefs[Keys.CACHED_STUDY_DATE] = studyDate
             prefs[Keys.CACHED_LOGGED_SECONDS] = loggedSeconds.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun updateClosestExamDate(examDateIso: String?) {
+        context.timerDataStore.edit { prefs ->
+            if (examDateIso.isNullOrBlank()) {
+                prefs.remove(Keys.CLOSEST_EXAM_DATE_ISO)
+            } else {
+                prefs[Keys.CLOSEST_EXAM_DATE_ISO] = examDateIso
+            }
         }
     }
 

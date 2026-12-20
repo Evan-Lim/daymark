@@ -135,9 +135,24 @@ class FocusTimerWidgetProvider : AppWidgetProvider() {
             val todayIso = LocalDay.studyDateForMillis(nowMs)
             val loggedTodaySec = timerState.loggedSecondsFor(todayIso)
             val isRunning = timerState.isRunning && timerState.startTimeMillis != null
+            val ddayBadge = timerState.ddayBadgeFor(todayIso)
 
             appWidgetIds.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_focus_timer)
+
+                if (ddayBadge != null) {
+                    views.setViewVisibility(R.id.timer_widget_dday, View.VISIBLE)
+                    views.setTextViewText(R.id.timer_widget_dday, ddayBadge)
+                    views.setTextColor(
+                        R.id.timer_widget_dday,
+                        ContextCompat.getColor(
+                            context,
+                            if (isRunning) R.color.dark_sage_primary else R.color.sage_primary
+                        )
+                    )
+                } else {
+                    views.setViewVisibility(R.id.timer_widget_dday, View.GONE)
+                }
 
                 if (isRunning) {
                     val startMs = timerState.startTimeMillis!!

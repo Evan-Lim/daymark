@@ -91,7 +91,9 @@ data class TickUiState(
     val isStudying: Boolean = false,
     val activeSessionStartMillis: Long? = null,
     val currentSessionSeconds: Long = 0L,
+    val loggedTodaySeconds: Long = 0L,
     val totalStudiedTodaySeconds: Long = 0L,
+    val recentSevenDayTotals: Map<String, Long> = emptyMap(),
     val overdueTasks: List<OverdueCloudTaskItem> = emptyList(),
     val todayTasks: List<CloudTask> = emptyList(),
     val upcomingTasks: List<CloudTask> = emptyList(),
@@ -196,6 +198,15 @@ class TickViewModel(
         }
 
     private val examsFlow = cloudRepository.observeExams(currentUserId)
+        .onEach { exams ->
+            val todayIso = LocalDay.today()
+            val closestDate = exams
+                .filter { it.examDate >= todayIso }
+                .minByOrNull { it.examDate }
+                ?.examDate
+            activeTimerRepository.updateClosestExamDate(closestDate)
+            FocusTimerWidgetProvider.refreshAll(appContext)
+        }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -296,6 +307,14 @@ class TickViewModel(
             .filter { it.studyDate == todayIso }
             .sumOf { it.durationSeconds }
         val totalTodaySec = loggedTodaySec + liveTodaySec
+
+        val recentSevenDates = (0..6).map { offset -> LocalDay.plusDays(todayIso, -offset) }.toSet()
+        val recentSevenMap = mutableMapOf<String, Long>()
+        for (sess in sessions) {
+            if (sess.studyDate in recentSevenDates) {
+                recentSevenMap[sess.studyDate] = (recentSevenMap[sess.studyDate] ?: 0L) + sess.durationSeconds
+            }
+        }
 
         // Exam D-Days partitioning: closest upcoming (examDate >= todayIso) featured on Home
         val upcomingExams = exams
@@ -427,7 +446,9 @@ class TickViewModel(
             isStudying = isTimerForMe,
             activeSessionStartMillis = activeStartMs,
             currentSessionSeconds = currentSessionSec,
+            loggedTodaySeconds = loggedTodaySec,
             totalStudiedTodaySeconds = totalTodaySec,
+            recentSevenDayTotals = recentSevenMap,
             overdueTasks = overdue,
             todayTasks = todayActive,
             upcomingTasks = upcoming,

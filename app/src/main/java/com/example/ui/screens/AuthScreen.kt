@@ -93,7 +93,7 @@ fun AuthScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_ticksh_glyph),
+                    painter = painterResource(id = R.drawable.ic_ticksh_prompt),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -169,7 +169,7 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Tasks · Stats · Timeline",
+                                text = "Focus · Stats · Teams",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )

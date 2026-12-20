@@ -14,8 +14,9 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 - **Detailed Monthly Statistics** — YPT-inspired monthly heatmap calendar in a 5-tier warm sage scale (`0+`, `4+`, `7+`, `10+`, `12+`), monthly total focus readout, tap-any-day detailed breakdown (**Total focus time**, **Max focus time**, **Start time**, **End time**, session & task counts), and a 24-hour **5 AM – 5 AM hourly focus rhythm chart**.
 - **Chronological 5 AM – 5 AM Timeline** — Review your entire study day with idle gap rows, `# break` markers, and proportional vertical sage session cards. Tap `+` on any gap to manually log missed sessions, or edit/label/delete any auto-logged session with Undo support.
 - **Flexible Daily Tasks & Overdue Rollover** — New tasks default to today with one-tap **Today**, **Tomorrow**, or Material 3 **Date Picker** selection. Unchecked past tasks surface in a dedicated **Overdue** section pinned above **Tasks**, alongside **Upcoming**, collapsible **Completed**, and archived **History**.
-- **Dual-Mode Reminders & Two Home Screen Widgets** — Per-task time reminders, daily evening nudge, morning overdue check-in, a compact **2×1 Focus Timer widget** with live time and one-tap Start/Stop control, and an interactive **Checklist widget** with Quick Add (`+`).
-- **Google Account Sign-In & Cloud Sync** — Sign in with Google via Jetpack **Credential Manager** to sync tasks, focus sessions, exam D-Days, and stats securely to per-user **Cloud Firestore** collections (ready for future multi-user features), backed by a local Room mirror for instant widget updates.
+- **Dual-Mode Reminders & Two Home Screen Widgets** — Per-task time reminders, daily evening nudge, morning overdue check-in, a compact **2×1 Focus Timer widget** with live time, closest exam `D-X` badge, and one-tap Start/Stop control, plus an interactive **Checklist widget** with Quick Add (`+`).
+- **Teams & Daily Accountability** — Includes **tick.sh Global** for all active members plus private invite-only **Custom Teams** with shareable `ticksh://join/CODE` links and 6-character join codes. View teammates' live studying status, 7-day daily totals, and editable public display names/bios (while tasks, exam D-Days, and email stay strictly private), protected by anti-spam/anti-doxxing checks and Owner/Admin moderation tools.
+- **Google Account Sign-In & Cloud Sync** — Sign in with Google via Jetpack **Credential Manager** to sync tasks, focus sessions, exam D-Days, stats, and Teams securely to **Cloud Firestore**, backed by a local Room mirror for instant widget updates.
 
 ---
 
@@ -38,7 +39,7 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 
 A ready-to-install debug APK is included directly in this repository:
 
-- [`releases/tick-sh-v2-debug.apk`](releases/tick-sh-v2-debug.apk)
+- [`releases/tick-sh-v3-debug.apk`](releases/tick-sh-v3-debug.apk)
 
 ---
 

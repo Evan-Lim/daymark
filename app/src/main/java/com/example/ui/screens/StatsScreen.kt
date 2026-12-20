@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -45,8 +46,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -335,9 +339,23 @@ private fun CalendarDayCell(
     }
 
     val shape = RoundedCornerShape(4.dp)
+    val dayNumberStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 11.sp,
+        lineHeight = 13.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val durationStyle = TextStyle(
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 9.5.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
     Box(
         modifier = modifier
-            .height(48.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .background(bgColor)
             .then(
@@ -353,48 +371,52 @@ private fun CalendarDayCell(
             )
             .clickable(onClick = onClick)
             .testTag("calendar_cell_${cell.isoDate}"),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 4.dp, horizontal = 2.dp),
+                .fillMaxWidth()
+                .padding(vertical = 5.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
         ) {
             if (isToday) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(3.dp))
                         .background(MaterialTheme.colorScheme.onSurface)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = cell.dayOfMonth.toString(),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.surface
+                        style = dayNumberStyle.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.surface
+                        ),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             } else {
                 Text(
                     text = cell.dayOfMonth.toString(),
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 10.5.sp,
-                    fontWeight = if (cell.inCurrentMonth) FontWeight.Medium else FontWeight.Normal,
-                    color = dayTextColor
+                    style = dayNumberStyle.copy(
+                        fontWeight = if (cell.inCurrentMonth) FontWeight.Medium else FontWeight.Normal,
+                        color = dayTextColor
+                    ),
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
             if (cell.inCurrentMonth && seconds > 0L) {
                 Text(
                     text = LocalDay.formatCompactHm(seconds),
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = durationTextColor,
-                    maxLines = 1
+                    style = durationStyle.copy(color = durationTextColor),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             } else {
                 Spacer(modifier = Modifier.height(11.dp))
