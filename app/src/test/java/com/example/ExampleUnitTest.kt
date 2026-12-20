@@ -82,6 +82,14 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun ddayBadge_formatsFutureTodayAndPastDates() {
+        val today = "2026-12-20"
+        assertEquals("D-Day", LocalDay.formatDdayBadge("2026-12-20", today))
+        assertEquals("D-14", LocalDay.formatDdayBadge("2027-01-03", today))
+        assertEquals("D+3", LocalDay.formatDdayBadge("2026-12-17", today))
+    }
+
+    @Test
     fun nextTriggerMillis_alwaysInFuture() {
         val now = System.currentTimeMillis()
         val trigger = LocalDay.nextTriggerMillis(hour = 20, minute = 0, nowMillis = now)

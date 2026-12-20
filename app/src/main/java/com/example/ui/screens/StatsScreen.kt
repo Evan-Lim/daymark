@@ -53,6 +53,12 @@ import com.example.R
 import com.example.data.LocalDay
 import com.example.ui.DayStatistics
 import com.example.ui.TickUiState
+import com.example.ui.theme.DarkHeatmapLevel0
+import com.example.ui.theme.DarkHeatmapLevel1
+import com.example.ui.theme.DarkHeatmapLevel2
+import com.example.ui.theme.DarkHeatmapLevel3
+import com.example.ui.theme.DarkHeatmapLevel4
+import com.example.ui.theme.DarkHeatmapLevel5
 import com.example.ui.theme.HeatmapLevel0
 import com.example.ui.theme.HeatmapLevel1
 import com.example.ui.theme.HeatmapLevel2
@@ -60,6 +66,7 @@ import com.example.ui.theme.HeatmapLevel3
 import com.example.ui.theme.HeatmapLevel4
 import com.example.ui.theme.HeatmapLevel5
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.LocalIsDarkFocusTheme
 
 private val WEEKDAY_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -86,18 +93,21 @@ fun StatsScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .testTag("stats_screen_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "stats_header") {
+                // Fixed 48dp height row so appearing/disappearing "Today" button NEVER pushes "Statistics" down
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = stringResource(R.string.stats_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
@@ -158,6 +168,13 @@ private fun MonthlyHeatmapCard(
     onSelectDate: (String) -> Unit,
     onStepMonth: (Int) -> Unit
 ) {
+    val isDark = LocalIsDarkFocusTheme.current
+    val l1 = if (isDark) DarkHeatmapLevel1 else HeatmapLevel1
+    val l2 = if (isDark) DarkHeatmapLevel2 else HeatmapLevel2
+    val l3 = if (isDark) DarkHeatmapLevel3 else HeatmapLevel3
+    val l4 = if (isDark) DarkHeatmapLevel4 else HeatmapLevel4
+    val l5 = if (isDark) DarkHeatmapLevel5 else HeatmapLevel5
+
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
@@ -167,9 +184,8 @@ private fun MonthlyHeatmapCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         ) {
-            // Month Selector Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -188,11 +204,11 @@ private fun MonthlyHeatmapCard(
 
                 Text(
                     text = LocalDay.formatMonthLabel(year, month),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .widthIn(min = 120.dp)
+                        .widthIn(min = 108.dp)
                         .testTag("stats_month_label")
                 )
 
@@ -208,9 +224,8 @@ private fun MonthlyHeatmapCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-            // Mon .. Sun Header
             Row(modifier = Modifier.fillMaxWidth()) {
                 WEEKDAY_LABELS.forEach { label ->
                     Text(
@@ -223,15 +238,14 @@ private fun MonthlyHeatmapCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Calendar Grid Rows (5 or 6 weeks)
             val rows = cells.chunked(7)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 rows.forEach { week ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         week.forEach { cell ->
                             val seconds = if (cell.inCurrentMonth) {
@@ -239,14 +253,12 @@ private fun MonthlyHeatmapCard(
                             } else {
                                 0L
                             }
-                            val isSelected = cell.isoDate == selectedDateIso
-                            val isToday = cell.isoDate == todayIso
-
                             CalendarDayCell(
                                 cell = cell,
                                 seconds = seconds,
-                                isSelected = isSelected,
-                                isToday = isToday,
+                                isSelected = cell.isoDate == selectedDateIso,
+                                isToday = cell.isoDate == todayIso,
+                                isDark = isDark,
                                 onClick = { onSelectDate(cell.isoDate) },
                                 modifier = Modifier.weight(1f)
                             )
@@ -255,9 +267,8 @@ private fun MonthlyHeatmapCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Legend (left) + Monthly Total (right)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -269,17 +280,17 @@ private fun MonthlyHeatmapCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    HeatmapLegendSwatch(color = HeatmapLevel1, label = "0+", darkText = true)
-                    HeatmapLegendSwatch(color = HeatmapLevel2, label = "4+", darkText = true)
-                    HeatmapLegendSwatch(color = HeatmapLevel3, label = "7+", darkText = true)
-                    HeatmapLegendSwatch(color = HeatmapLevel4, label = "10+", darkText = false)
-                    HeatmapLegendSwatch(color = HeatmapLevel5, label = "12+", darkText = false)
+                    HeatmapLegendSwatch(color = l1, label = "0+", darkText = !isDark)
+                    HeatmapLegendSwatch(color = l2, label = "4+", darkText = !isDark)
+                    HeatmapLegendSwatch(color = l3, label = "7+", darkText = !isDark)
+                    HeatmapLegendSwatch(color = l4, label = "10+", darkText = isDark)
+                    HeatmapLegendSwatch(color = l5, label = "12+", darkText = isDark)
                 }
 
                 Text(
                     text = "${LocalDay.formatMonthShort(year, month)}: ${LocalDay.formatMonthlyTotal(monthTotalSeconds)}",
                     fontFamily = JetBrainsMonoFamily,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("stats_month_total")
@@ -295,6 +306,7 @@ private fun CalendarDayCell(
     seconds: Long,
     isSelected: Boolean,
     isToday: Boolean,
+    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -302,28 +314,30 @@ private fun CalendarDayCell(
     val bgColor = when {
         !cell.inCurrentMonth -> Color.Transparent
         tier == 0 -> Color.Transparent
-        tier == 1 -> HeatmapLevel1
-        tier == 2 -> HeatmapLevel2
-        tier == 3 -> HeatmapLevel3
-        tier == 4 -> HeatmapLevel4
-        else -> HeatmapLevel5
+        tier == 1 -> if (isDark) DarkHeatmapLevel1 else HeatmapLevel1
+        tier == 2 -> if (isDark) DarkHeatmapLevel2 else HeatmapLevel2
+        tier == 3 -> if (isDark) DarkHeatmapLevel3 else HeatmapLevel3
+        tier == 4 -> if (isDark) DarkHeatmapLevel4 else HeatmapLevel4
+        else -> if (isDark) DarkHeatmapLevel5 else HeatmapLevel5
     }
-    val useLightInk = cell.inCurrentMonth && tier >= 4
 
+    val invertedContrast = if (isDark) tier >= 4 else tier >= 4
     val dayTextColor = when {
-        !cell.inCurrentMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        useLightInk -> Color.White
+        !cell.inCurrentMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+        isDark && invertedContrast -> Color(0xFF112015)
+        !isDark && invertedContrast -> Color.White
         else -> MaterialTheme.colorScheme.onSurface
     }
     val durationTextColor = when {
-        useLightInk -> Color.White.copy(alpha = 0.92f)
+        isDark && invertedContrast -> Color(0xFF112015).copy(alpha = 0.9f)
+        !isDark && invertedContrast -> Color.White.copy(alpha = 0.92f)
         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
     }
 
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
-            .height(50.dp)
+            .height(48.dp)
             .clip(shape)
             .background(bgColor)
             .then(
@@ -344,21 +358,21 @@ private fun CalendarDayCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 5.dp, horizontal = 2.dp),
+                .padding(vertical = 4.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             if (isToday) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(3.dp))
                         .background(MaterialTheme.colorScheme.onSurface)
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = cell.dayOfMonth.toString(),
                         fontFamily = JetBrainsMonoFamily,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.surface
                     )
@@ -367,7 +381,7 @@ private fun CalendarDayCell(
                 Text(
                     text = cell.dayOfMonth.toString(),
                     fontFamily = JetBrainsMonoFamily,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = if (cell.inCurrentMonth) FontWeight.Medium else FontWeight.Normal,
                     color = dayTextColor
                 )
@@ -377,13 +391,13 @@ private fun CalendarDayCell(
                 Text(
                     text = LocalDay.formatCompactHm(seconds),
                     fontFamily = JetBrainsMonoFamily,
-                    fontSize = 9.5.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Medium,
                     color = durationTextColor,
                     maxLines = 1
                 )
             } else {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(11.dp))
             }
         }
     }
@@ -397,7 +411,7 @@ private fun HeatmapLegendSwatch(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(2.dp))
             .background(color)
             .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
@@ -405,9 +419,9 @@ private fun HeatmapLegendSwatch(
         Text(
             text = label,
             fontFamily = JetBrainsMonoFamily,
-            fontSize = 9.sp,
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.Medium,
-            color = if (darkText) MaterialTheme.colorScheme.onSurface else Color.White
+            color = if (darkText) Color(0xFF1C211E) else Color.White
         )
     }
 }
@@ -428,7 +442,7 @@ private fun SelectedDaySummaryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -437,7 +451,7 @@ private fun SelectedDaySummaryCard(
             ) {
                 Text(
                     text = stats.formattedDate,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -447,22 +461,21 @@ private fun SelectedDaySummaryCard(
                 ) {
                     Text(
                         text = stringResource(R.string.tab_timeline),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // 2x2 Detailed Metrics Grid (YPT-inspired)
             Row(modifier = Modifier.fillMaxWidth()) {
                 StatMetricCell(
                     label = stringResource(R.string.stats_total_focus),
@@ -476,7 +489,7 @@ private fun SelectedDaySummaryCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 StatMetricCell(
@@ -491,12 +504,12 @@ private fun SelectedDaySummaryCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(
                 thickness = 0.75.dp,
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -505,12 +518,12 @@ private fun SelectedDaySummaryCard(
             ) {
                 Text(
                     text = "${stats.sessionCount} ${stringResource(R.string.stats_sessions_count).lowercase()}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "${stats.completedTasksCount} ${stringResource(R.string.stats_tasks_completed).lowercase()}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -530,14 +543,14 @@ private fun StatMetricCell(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
             fontFamily = JetBrainsMonoFamily,
-            fontSize = 21.sp,
+            fontSize = 19.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.4).sp,
             color = MaterialTheme.colorScheme.onSurface
@@ -549,8 +562,9 @@ private fun StatMetricCell(
 private fun HourlyFocusChartCard(
     hourlyMinutes: List<Int>
 ) {
+    val isDark = LocalIsDarkFocusTheme.current
     val barColor = MaterialTheme.colorScheme.primary
-    val trackColor = HeatmapLevel0
+    val trackColor = if (isDark) DarkHeatmapLevel0 else HeatmapLevel0
     val gridColor = MaterialTheme.colorScheme.outlineVariant
 
     Surface(
@@ -562,7 +576,7 @@ private fun HourlyFocusChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -582,20 +596,19 @@ private fun HourlyFocusChartCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(80.dp)
             ) {
                 val count = 24
-                val gap = 4.dp.toPx()
+                val gap = 3.dp.toPx()
                 val totalGaps = gap * (count - 1)
                 val barWidth = ((size.width - totalGaps) / count).coerceAtLeast(2f)
-                val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
 
-                // Subtle 50% and baseline hairlines
                 drawLine(
                     color = gridColor.copy(alpha = 0.65f),
                     start = Offset(0f, size.height * 0.5f),
@@ -613,7 +626,6 @@ private fun HourlyFocusChartCard(
                     val mins = hourlyMinutes.getOrElse(i) { 0 }.coerceIn(0, 60)
                     val x = i * (barWidth + gap)
 
-                    // Subtle background track
                     drawRoundRect(
                         color = trackColor,
                         topLeft = Offset(x, 0f),
@@ -623,7 +635,7 @@ private fun HourlyFocusChartCard(
 
                     if (mins > 0) {
                         val fraction = mins / 60f
-                        val barHeight = (size.height * fraction).coerceAtLeast(4.dp.toPx())
+                        val barHeight = (size.height * fraction).coerceAtLeast(3.dp.toPx())
                         drawRoundRect(
                             color = barColor,
                             topLeft = Offset(x, size.height - barHeight),
@@ -634,7 +646,7 @@ private fun HourlyFocusChartCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

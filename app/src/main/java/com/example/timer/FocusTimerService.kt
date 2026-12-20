@@ -14,13 +14,16 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.ActiveTimerRepository
+import com.example.data.LocalDay
 import com.example.data.TickCloudRepository
 import com.example.reminder.NotificationHelper
+import com.example.widget.FocusTimerWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.math.max
 
 /**
  * Play-compliant Foreground Service keeping active focus sessions alive in the background
@@ -38,6 +41,7 @@ class FocusTimerService : Service() {
             ACTION_START -> {
                 val startMillis = intent.getLongExtra(EXTRA_START_MILLIS, System.currentTimeMillis())
                 promoteToForeground(startMillis)
+                FocusTimerWidgetProvider.refreshAll(applicationContext)
                 return START_STICKY
             }
 
@@ -52,6 +56,10 @@ class FocusTimerService : Service() {
                         if (startMs != null && !uid.isNullOrBlank()) {
                             val endMs = System.currentTimeMillis()
                             if (endMs - startMs >= 1000L) {
+                                val todayIso = LocalDay.studyDateForMillis(endMs)
+                                val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
+                                val addedTodaySec = max(0L, (endMs - max(startMs, todayStartMs)) / 1000L)
+                                timerRepo.addLoggedSecondsForToday(todayIso, addedTodaySec)
                                 val cloudRepo = TickCloudRepository(applicationContext)
                                 cloudRepo.logFocusSession(
                                     userId = uid,
@@ -63,6 +71,7 @@ class FocusTimerService : Service() {
                                 )
                             }
                         }
+                        FocusTimerWidgetProvider.refreshAll(applicationContext)
                     } finally {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()

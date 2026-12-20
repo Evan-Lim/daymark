@@ -299,3 +299,83 @@ test("Owner focus session create, timeline edit, and validation bounds succeed/f
     aliceDb.collection("users").doc(ALICE_UID).collection("sessions").get()
   );
 });
+
+test("Owner exam D-Day create, update, delete, and cross-user isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const created = new Date(Date.now() - 10000);
+  const createdMs = Date.now() - 10000;
+
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("exams").get()
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("exams")
+      .doc("exam_01")
+      .set({
+        userId: ALICE_UID,
+        title: "Algorithms Final",
+        examDate: "2027-01-05",
+        createdAtMillis: createdMs,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("exams")
+      .doc("exam_01")
+      .update({
+        title: "Algorithms & Systems Final",
+        examDate: "2027-01-08",
+        updatedAt: new Date(Date.now() - 1000),
+      })
+  );
+
+  // Reject invalid date format
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("exams")
+      .doc("exam_bad")
+      .set({
+        userId: ALICE_UID,
+        title: "Bad Date Exam",
+        examDate: "01-05-2027",
+        createdAtMillis: createdMs,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  // Reject cross-user read and delete
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("exams").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("exams")
+      .doc("exam_01")
+      .delete()
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("exams")
+      .doc("exam_01")
+      .delete()
+  );
+});

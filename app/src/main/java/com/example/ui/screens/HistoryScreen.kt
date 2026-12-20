@@ -148,11 +148,11 @@ fun HistoryScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 640.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(items = groups, key = { it.dateIso }) { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = group.formattedDate.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -164,7 +164,7 @@ fun HistoryScreen(
                                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
+                                Column(modifier = Modifier.padding(10.dp)) {
                                     group.tasks.forEachIndexed { idx, task ->
                                         Row(
                                             modifier = Modifier

@@ -9,12 +9,13 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 ## Features
 
 - **5:00 AM Daily Reset** — Both focus session logging and task due-date rollover reset at **5:00 AM local time**. Sessions spanning 5:00 AM split automatically across study days, and a live clock strip shows exact `% of day left`.
-- **Background-Safe Focus Timer** — Start and stop sessions with a single tap (no mandatory subject splitting). Powered by an Android **Foreground Service** (`specialUse`) with a live Chronometer status-bar notification and an inline **Stop & Save** action so Android never idles or kills your timer in the background.
+- **Background-Safe Focus Timer & Dynamic Dark Mode** — Start and stop sessions with a single tap (no mandatory subject splitting). While the timer is running, the entire app smoothly shifts into a distraction-free **Warm Charcoal & Soft Sage** dark mode and returns to Warm Paper light mode when stopped. Powered by an Android **Foreground Service** (`specialUse`) with a live Chronometer status-bar notification and an inline **Stop & Save** action.
+- **Exam D-Day Countdowns** — Add unlimited cloud-synced exam dates; the closest upcoming exam (`D-Day`, `D-14`, etc.) is automatically featured in a fixed-position slot on your Focus screen without shifting any layout elements.
 - **Detailed Monthly Statistics** — YPT-inspired monthly heatmap calendar in a 5-tier warm sage scale (`0+`, `4+`, `7+`, `10+`, `12+`), monthly total focus readout, tap-any-day detailed breakdown (**Total focus time**, **Max focus time**, **Start time**, **End time**, session & task counts), and a 24-hour **5 AM – 5 AM hourly focus rhythm chart**.
 - **Chronological 5 AM – 5 AM Timeline** — Review your entire study day with idle gap rows, `# break` markers, and proportional vertical sage session cards. Tap `+` on any gap to manually log missed sessions, or edit/label/delete any auto-logged session with Undo support.
 - **Flexible Daily Tasks & Overdue Rollover** — New tasks default to today with one-tap **Today**, **Tomorrow**, or Material 3 **Date Picker** selection. Unchecked past tasks surface in a dedicated **Overdue** section pinned above **Tasks**, alongside **Upcoming**, collapsible **Completed**, and archived **History**.
-- **Dual-Mode Reminders & Home Screen Widget** — Per-task time reminders, daily evening nudge, morning overdue check-in, and an interactive Material You home screen checklist widget with Quick Add (`+`).
-- **Google Account Sign-In & Cloud Sync** — Sign in with Google via Jetpack **Credential Manager** to sync tasks, focus sessions, and stats securely to per-user **Cloud Firestore** collections (ready for future multi-user features), backed by a local Room mirror for instant widget updates.
+- **Dual-Mode Reminders & Two Home Screen Widgets** — Per-task time reminders, daily evening nudge, morning overdue check-in, a compact **2×1 Focus Timer widget** with live time and one-tap Start/Stop control, and an interactive **Checklist widget** with Quick Add (`+`).
+- **Google Account Sign-In & Cloud Sync** — Sign in with Google via Jetpack **Credential Manager** to sync tasks, focus sessions, exam D-Days, and stats securely to per-user **Cloud Firestore** collections (ready for future multi-user features), backed by a local Room mirror for instant widget updates.
 
 ---
 

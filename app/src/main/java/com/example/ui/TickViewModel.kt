@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActiveTimerRepository
 import com.example.data.ActiveTimerState
+import com.example.data.CloudExam
 import com.example.data.CloudTask
 import com.example.data.FocusSession
 import com.example.data.LocalDay
@@ -16,6 +17,7 @@ import com.example.data.TickCloudRepository
 import com.example.reminder.ReminderScheduler
 import com.example.timer.FocusTimerService
 import com.example.widget.DaymarkWidgetProvider
+import com.example.widget.FocusTimerWidgetProvider
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -96,6 +98,10 @@ data class TickUiState(
     val completedTodayTasks: List<CloudTask> = emptyList(),
     val historyGroups: List<CloudHistoryDayGroup> = emptyList(),
     val allSessions: List<FocusSession> = emptyList(),
+    val upcomingExams: List<CloudExam> = emptyList(),
+    val pastExams: List<CloudExam> = emptyList(),
+    val closestExam: CloudExam? = null,
+    val closestExamBadge: String? = null,
     val selectedMonthYear: Pair<Int, Int> = run {
         val (y, m, _) = LocalDay.parseYmd(LocalDay.today())
         y to m
@@ -170,6 +176,14 @@ class TickViewModel(
         }
 
     private val sessionsFlow = cloudRepository.observeSessions(currentUserId)
+        .onEach { sessions ->
+            val todayIso = LocalDay.today()
+            val loggedToday = sessions
+                .filter { it.studyDate == todayIso }
+                .sumOf { it.durationSeconds }
+            activeTimerRepository.updateTodayLoggedMirror(todayIso, loggedToday)
+            FocusTimerWidgetProvider.refreshAll(appContext)
+        }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -181,22 +195,42 @@ class TickViewModel(
             emit(emptyList())
         }
 
-    private data class CoreSnapshot(
+    private val examsFlow = cloudRepository.observeExams(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            Log.w(VM_TAG, "Error observing exams", root)
+            _errorMessage.value = root.localizedMessage ?: "Unable to sync exam dates"
+            emit(emptyList())
+        }
+
+    private data class CloudSnapshot(
         val tasks: List<CloudTask>,
         val sessions: List<FocusSession>,
+        val exams: List<CloudExam>
+    )
+
+    private val cloudSnapshotFlow = combine(tasksFlow, sessionsFlow, examsFlow) { tasks, sessions, exams ->
+        CloudSnapshot(tasks, sessions, exams)
+    }
+
+    private data class CoreSnapshot(
+        val cloud: CloudSnapshot,
         val timerState: ActiveTimerState,
         val prefs: ReminderPreferences,
         val nowMillis: Long
     )
 
     private val coreFlow = combine(
-        tasksFlow,
-        sessionsFlow,
+        cloudSnapshotFlow,
         activeTimerRepository.timerStateFlow,
         prefsRepository.preferencesFlow,
         tickerFlow
-    ) { tasks, sessions, timerState, prefs, nowMillis ->
-        CoreSnapshot(tasks, sessions, timerState, prefs, nowMillis)
+    ) { cloud, timerState, prefs, nowMillis ->
+        CoreSnapshot(cloud, timerState, prefs, nowMillis)
     }
 
     val uiState: StateFlow<TickUiState> = combine(
@@ -220,15 +254,14 @@ class TickViewModel(
                 }
             }
             ReminderScheduler.rescheduleAll(appContext)
-            // If a timer was running for this user before app restart, keep foreground service synced
             val active = activeTimerRepository.getCurrentState()
             if (active.isRunning && active.userId == currentUserId && active.startTimeMillis != null) {
                 FocusTimerService.start(appContext, active.startTimeMillis)
             } else if (active.isRunning && active.userId != currentUserId) {
-                // Prevent cross-account leakage
                 activeTimerRepository.clear()
                 FocusTimerService.stopSilent(appContext)
             }
+            FocusTimerWidgetProvider.refreshAll(appContext)
         }
     }
 
@@ -238,6 +271,9 @@ class TickViewModel(
         selectedMonthYear: Pair<Int, Int>,
         errorMsg: String?
     ): TickUiState {
+        val tasks = core.cloud.tasks
+        val sessions = core.cloud.sessions
+        val exams = core.cloud.exams
         val nowMs = core.nowMillis
         val todayIso = LocalDay.studyDateForMillis(nowMs)
         val isTimerForMe = core.timerState.isRunning && core.timerState.userId == currentUserId
@@ -248,7 +284,6 @@ class TickViewModel(
             0L
         }
 
-        // Compute how much of the active running session falls inside today's 5AM-5AM window
         val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
         val liveTodaySec = if (activeStartMs != null) {
             val effectiveStart = max(activeStartMs, todayStartMs)
@@ -257,13 +292,23 @@ class TickViewModel(
             0L
         }
 
-        val loggedTodaySec = core.sessions
+        val loggedTodaySec = sessions
             .filter { it.studyDate == todayIso }
             .sumOf { it.durationSeconds }
         val totalTodaySec = loggedTodaySec + liveTodaySec
 
+        // Exam D-Days partitioning: closest upcoming (examDate >= todayIso) featured on Home
+        val upcomingExams = exams
+            .filter { it.examDate >= todayIso }
+            .sortedWith(compareBy<CloudExam> { it.examDate }.thenBy { it.createdAtMillis })
+        val pastExams = exams
+            .filter { it.examDate < todayIso }
+            .sortedWith(compareByDescending<CloudExam> { it.examDate }.thenByDescending { it.createdAtMillis })
+        val closestExam = upcomingExams.firstOrNull()
+        val closestExamBadge = closestExam?.let { LocalDay.formatDdayBadge(it.examDate, todayIso) }
+
         // Tasks partitioning using 5:00 AM study date
-        val overdue = core.tasks
+        val overdue = tasks
             .filter { !it.completed && LocalDay.isOverdue(it.dueDate, todayIso) }
             .sortedWith(compareBy<CloudTask> { it.dueDate }.thenByDescending { it.createdAtMillis })
             .map { task ->
@@ -274,7 +319,7 @@ class TickViewModel(
                 )
             }
 
-        val todayActive = core.tasks
+        val todayActive = tasks
             .filter { !it.completed && it.dueDate == todayIso }
             .sortedWith(
                 compareBy<CloudTask> { it.reminderTimeMillis == null }
@@ -282,15 +327,15 @@ class TickViewModel(
                     .thenByDescending { it.createdAtMillis }
             )
 
-        val upcoming = core.tasks
+        val upcoming = tasks
             .filter { !it.completed && LocalDay.isUpcoming(it.dueDate, todayIso) }
             .sortedWith(compareBy<CloudTask> { it.dueDate }.thenByDescending { it.createdAtMillis })
 
-        val completedToday = core.tasks
+        val completedToday = tasks
             .filter { it.completed && it.completedDate == todayIso }
             .sortedByDescending { it.completedAtMillis ?: it.createdAtMillis }
 
-        val historyGroups = core.tasks
+        val historyGroups = tasks
             .filter { it.completed && it.completedDate != null && it.completedDate < todayIso }
             .groupBy { it.completedDate!! }
             .entries
@@ -303,11 +348,11 @@ class TickViewModel(
                 )
             }
 
-        // Monthly heatmap map (YYYY-MM-DD -> seconds)
+        // Monthly heatmap map
         val (selYear, selMonth) = selectedMonthYear
         val monthPrefix = String.format(java.util.Locale.US, "%04d-%02d-", selYear, selMonth)
         val dailyTotalsMap = mutableMapOf<String, Long>()
-        for (session in core.sessions) {
+        for (session in sessions) {
             if (session.studyDate.startsWith(monthPrefix)) {
                 dailyTotalsMap[session.studyDate] =
                     (dailyTotalsMap[session.studyDate] ?: 0L) + session.durationSeconds
@@ -319,7 +364,7 @@ class TickViewModel(
         val monthTotalSec = dailyTotalsMap.values.sum()
 
         // Selected day detailed stats
-        val daySessions = core.sessions
+        val daySessions = sessions
             .filter { it.studyDate == selectedDateIso }
             .sortedBy { it.startTimeMillis }
 
@@ -351,7 +396,7 @@ class TickViewModel(
         }
         val hourlyMinutes = hourlySeconds.map { (it / 60L).toInt().coerceIn(0, 60) }
 
-        val completedOnSelectedDay = core.tasks.count { it.completed && it.completedDate == selectedDateIso }
+        val completedOnSelectedDay = tasks.count { it.completed && it.completedDate == selectedDateIso }
         val selectedStats = DayStatistics(
             dateIso = selectedDateIso,
             formattedDate = LocalDay.formatShortDayHeader(selectedDateIso),
@@ -364,7 +409,6 @@ class TickViewModel(
             completedTasksCount = completedOnSelectedDay
         )
 
-        // Chronological 5:00 AM -> 5:00 AM timeline entries
         val timelineEntries = buildTimelineEntries(
             dateIso = selectedDateIso,
             todayIso = todayIso,
@@ -389,7 +433,11 @@ class TickViewModel(
             upcomingTasks = upcoming,
             completedTodayTasks = completedToday,
             historyGroups = historyGroups,
-            allSessions = core.sessions,
+            allSessions = sessions,
+            upcomingExams = upcomingExams,
+            pastExams = pastExams,
+            closestExam = closestExam,
+            closestExamBadge = closestExamBadge,
             selectedMonthYear = selectedMonthYear,
             selectedDateIso = selectedDateIso,
             monthDailyTotals = dailyTotalsMap,
@@ -488,6 +536,7 @@ class TickViewModel(
             val nowMs = System.currentTimeMillis()
             activeTimerRepository.setRunning(currentUserId, nowMs)
             FocusTimerService.start(appContext, nowMs)
+            FocusTimerWidgetProvider.refreshAll(appContext)
         }
     }
 
@@ -500,6 +549,10 @@ class TickViewModel(
             if (startMs != null) {
                 val endMs = System.currentTimeMillis()
                 if (endMs - startMs >= 1000L) {
+                    val todayIso = LocalDay.studyDateForMillis(endMs)
+                    val todayStartMs = LocalDay.studyDayStartMillis(todayIso)
+                    val addedTodaySec = max(0L, (endMs - max(startMs, todayStartMs)) / 1000L)
+                    activeTimerRepository.addLoggedSecondsForToday(todayIso, addedTodaySec)
                     val result = cloudRepository.logFocusSession(
                         userId = currentUserId,
                         startTimeMillis = startMs,
@@ -513,13 +566,14 @@ class TickViewModel(
                     }
                 }
             }
+            FocusTimerWidgetProvider.refreshAll(appContext)
         }
     }
 
     suspend fun stopTimerBeforeSignOut() {
         val active = activeTimerRepository.getCurrentState()
         val startMs = active.startTimeMillis
-        activeTimerRepository.clear()
+        activeTimerRepository.clearAllForSignOut()
         FocusTimerService.stopSilent(appContext)
         if (startMs != null && active.userId == currentUserId) {
             val endMs = System.currentTimeMillis()
@@ -536,6 +590,35 @@ class TickViewModel(
         }
         cloudRepository.clearLocalWidgetCache()
         DaymarkWidgetProvider.refreshAll(appContext)
+        FocusTimerWidgetProvider.refreshAll(appContext)
+    }
+
+    // --- Exam D-Day Actions ---
+
+    fun addExam(title: String, examDate: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            cloudRepository.createExam(currentUserId, title, examDate).onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to save exam date"
+            }
+        }
+    }
+
+    fun updateExam(exam: CloudExam, newTitle: String, newDate: String) {
+        if (newTitle.isBlank()) return
+        viewModelScope.launch {
+            cloudRepository.updateExam(currentUserId, exam.id, newTitle, newDate).onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to update exam date"
+            }
+        }
+    }
+
+    fun deleteExam(exam: CloudExam) {
+        viewModelScope.launch {
+            cloudRepository.deleteExam(currentUserId, exam.id).onFailure { err ->
+                _errorMessage.value = err.localizedMessage ?: "Failed to delete exam date"
+            }
+        }
     }
 
     // --- Timeline & Stats Actions ---

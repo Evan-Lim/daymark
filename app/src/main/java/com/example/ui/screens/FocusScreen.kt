@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -37,17 +38,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -78,10 +78,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.CloudExam
 import com.example.data.CloudTask
 import com.example.data.LocalDay
 import com.example.reminder.NotificationHelper
@@ -100,6 +102,7 @@ fun FocusScreen(
     userPhotoUrl: String?,
     userInitial: String,
     onToggleTimer: () -> Unit,
+    onOpenExams: () -> Unit,
     onOpenNewTask: () -> Unit,
     onEditTask: (CloudTask) -> Unit,
     onToggleTask: (CloudTask) -> Unit,
@@ -148,7 +151,8 @@ fun FocusScreen(
                     icon = {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = null
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
                     },
                     text = {
@@ -157,12 +161,12 @@ fun FocusScreen(
                             style = MaterialTheme.typography.labelLarge
                         )
                     },
-                    shape = RoundedCornerShape(100.dp),
+                    shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 2.dp,
-                        pressedElevation = 4.dp
+                        defaultElevation = 1.dp,
+                        pressedElevation = 3.dp
                     ),
                     modifier = Modifier.testTag("add_task_fab")
                 )
@@ -181,31 +185,31 @@ fun FocusScreen(
                     .fillMaxSize()
                     .widthIn(max = 640.dp)
             ) {
-                // Top Header: Date + Hero 00:00:00 Total Time + Utility Cluster & Corner Focus Toggle
-                FocusHeader(
+                // 1. Top Bar: Study Date + strictly 3 icons from corner inward (Account, Notif, History)
+                FocusTopHeaderRow(
                     dateLabel = uiState.headerDateLabel,
-                    totalStudiedTodaySeconds = uiState.totalStudiedTodaySeconds,
-                    isStudying = uiState.isStudying,
                     userPhotoUrl = userPhotoUrl,
                     userInitial = userInitial,
-                    onToggleTimer = handleTimerToggle,
                     onOpenHistory = onOpenHistory,
                     onOpenReminders = onOpenReminders,
                     onOpenAccount = onOpenAccount
                 )
 
-                // Hairline Strip: Current Clock (left) + % of Study Day Left (right)
+                // 2. Clock + % of Day Left directly below Date & 3 icons
                 DayClockStrip(
                     currentClockText = uiState.currentClockText,
                     percentLeft = uiState.percentOfDayLeft
                 )
 
-                // Unified Focus Timer Control Bar
-                FocusTimerPanel(
+                // 3. Single Hero TOTAL TODAY + Fixed Empty-Space CURRENT SESSION + START/STOP + Fixed D-Day Slot
+                FocusHeroAndControls(
                     isStudying = uiState.isStudying,
                     totalStudiedTodaySeconds = uiState.totalStudiedTodaySeconds,
                     currentSessionSeconds = uiState.currentSessionSeconds,
-                    onToggleTimer = handleTimerToggle
+                    closestExam = uiState.closestExam,
+                    closestExamBadge = uiState.closestExamBadge,
+                    onToggleTimer = handleTimerToggle,
+                    onOpenExams = onOpenExams
                 )
 
                 HorizontalDivider(
@@ -213,14 +217,14 @@ fun FocusScreen(
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
 
-                // Error Banner (if any sync issue)
+                // Sync error banner (only when an actual error occurs)
                 AnimatedVisibility(visible = uiState.errorMessage != null) {
                     uiState.errorMessage?.let { msg ->
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                             shape = MaterialTheme.shapes.small,
                             border = BorderStroke(
                                 0.75.dp,
@@ -230,7 +234,7 @@ fun FocusScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+                                    .padding(start = 10.dp, top = 2.dp, end = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -252,26 +256,25 @@ fun FocusScreen(
                     }
                 }
 
-                // Scrollable Tasks Area
+                // 4. Compact Scrollable Tasks Feed
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("focus_task_list"),
                     contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 14.dp,
-                        bottom = 96.dp
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 10.dp,
+                        bottom = 84.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (uiState.hasNoTasks) {
                         item(key = "empty_state") {
                             EmptyTodayView(onAddClick = onOpenNewTask)
                         }
                     } else {
-                        // 1. Overdue Section
                         if (uiState.overdueTasks.isNotEmpty()) {
                             item(key = "overdue_container") {
                                 OverdueSectionContainer(
@@ -314,7 +317,6 @@ fun FocusScreen(
                             }
                         }
 
-                        // 2. Active Tasks Header (clean "Tasks", no "for today")
                         item(key = "tasks_header") {
                             Row(
                                 modifier = Modifier
@@ -330,7 +332,7 @@ fun FocusScreen(
                                 )
                                 if (uiState.totalTodayTaskCount > 0) {
                                     Text(
-                                        text = "${uiState.completedTodayCount} / ${uiState.totalTodayTaskCount}",
+                                        text = "${uiState.completedTodayCount}/${uiState.totalTodayTaskCount}",
                                         fontFamily = JetBrainsMonoFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
@@ -371,7 +373,6 @@ fun FocusScreen(
                             }
                         }
 
-                        // 3. Upcoming Tasks (future due dates)
                         if (uiState.upcomingTasks.isNotEmpty()) {
                             item(key = "upcoming_header") {
                                 Row(
@@ -421,7 +422,6 @@ fun FocusScreen(
                             }
                         }
 
-                        // 4. Collapsible Completed Section
                         if (uiState.completedTodayTasks.isNotEmpty()) {
                             item(key = "completed_header") {
                                 Surface(
@@ -430,13 +430,13 @@ fun FocusScreen(
                                     color = MaterialTheme.colorScheme.background,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = 2.dp)
                                         .testTag("completed_section_toggle")
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 8.dp),
+                                            .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -476,7 +476,7 @@ fun FocusScreen(
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         uiState.completedTodayTasks.forEach { task ->
                                             TaskRowCard(
                                                 task = task,
@@ -510,158 +510,89 @@ fun FocusScreen(
 }
 
 @Composable
-private fun FocusHeader(
+private fun FocusTopHeaderRow(
     dateLabel: String,
-    totalStudiedTodaySeconds: Long,
-    isStudying: Boolean,
     userPhotoUrl: String?,
     userInitial: String,
-    onToggleTimer: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenAccount: () -> Unit
 ) {
-    val heroColor by animateColorAsState(
-        targetValue = if (isStudying) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onBackground
-        },
-        label = "hero_timer_color"
-    )
-
-    Column(
+    // Fixed 48dp height row: date on left, strictly 3 icons from corner inward: Account, Notif, History
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)
+            .height(48.dp)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = dateLabel.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.8.sp
-            )
+        Text(
+            text = dateLabel.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = 0.8.sp
+        )
 
-            // Pushed-aside utility icons + corner Focus Start/Stop toggle
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onOpenHistory,
+                modifier = Modifier.testTag("history_nav_button")
             ) {
-                IconButton(
-                    onClick = onOpenHistory,
-                    modifier = Modifier.testTag("history_nav_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.History,
-                        contentDescription = stringResource(R.string.action_open_history),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                Icon(
+                    imageVector = Icons.Outlined.History,
+                    contentDescription = stringResource(R.string.action_open_history),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onOpenReminders,
+                modifier = Modifier.testTag("reminders_nav_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = stringResource(R.string.action_open_reminders),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenAccount)
+                    .testTag("account_nav_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!userPhotoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = userPhotoUrl,
+                        contentDescription = stringResource(R.string.action_open_account),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
                     )
-                }
-
-                IconButton(
-                    onClick = onOpenReminders,
-                    modifier = Modifier.testTag("reminders_nav_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = stringResource(R.string.action_open_reminders),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenAccount)
-                        .testTag("account_nav_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!userPhotoUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = userPhotoUrl,
-                            contentDescription = stringResource(R.string.action_open_account),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = userInitial,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(2.dp))
-
-                // Corner Start/Stop focus toggle (no subject splitting)
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleTimer)
-                        .testTag("corner_timer_toggle_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isStudying) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        border = if (isStudying) {
-                            BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        } else {
-                            null
-                        },
-                        modifier = Modifier.size(34.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isStudying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.timer_quick_toggle_desc),
-                                tint = if (isStudying) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimary
-                                },
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Text(
+                            text = userInitial,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
             }
         }
-
-        // Hero total time studied today in 00:00:00 (replaces "Today", larger tabular readout)
-        Text(
-            text = LocalDay.formatDurationHms(totalStudiedTodaySeconds),
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 42.sp,
-                lineHeight = 48.sp
-            ),
-            color = heroColor,
-            modifier = Modifier.testTag("hero_total_study_time")
-        )
     }
 }
 
@@ -677,14 +608,14 @@ private fun DayClockStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = currentClockText,
             fontFamily = JetBrainsMonoFamily,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.3.sp,
             color = MaterialTheme.colorScheme.onSurface,
@@ -697,7 +628,7 @@ private fun DayClockStrip(
             fontFamily = JetBrainsMonoFamily,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.5.sp,
+            letterSpacing = 0.4.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("percent_day_left_text")
         )
@@ -709,12 +640,31 @@ private fun DayClockStrip(
 }
 
 @Composable
-private fun FocusTimerPanel(
+private fun FocusHeroAndControls(
     isStudying: Boolean,
     totalStudiedTodaySeconds: Long,
     currentSessionSeconds: Long,
-    onToggleTimer: () -> Unit
+    closestExam: CloudExam?,
+    closestExamBadge: String?,
+    onToggleTimer: () -> Unit,
+    onOpenExams: () -> Unit
 ) {
+    val heroColor by animateColorAsState(
+        targetValue = if (isStudying) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onBackground
+        },
+        label = "hero_timer_color"
+    )
+
+    // Fade current session into reserved right-hand empty space without moving ANY layout element
+    val sessionSlotAlpha by animateFloatAsState(
+        targetValue = if (isStudying) 1f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "session_slot_alpha"
+    )
+
     val pulseAlpha = if (isStudying) {
         val transition = rememberInfiniteTransition(label = "live_pulse")
         transition.animateFloat(
@@ -733,15 +683,18 @@ private fun FocusTimerPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Single TOTAL TODAY hero (left) + Reserved fixed-space CURRENT SESSION popup (right)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp),
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.Bottom) {
                 Text(
                     text = stringResource(R.string.timer_total_today).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
@@ -750,49 +703,56 @@ private fun FocusTimerPanel(
                 Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = LocalDay.formatDurationHms(totalStudiedTodaySeconds),
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 36.sp,
+                        lineHeight = 40.sp
+                    ),
+                    color = heroColor,
+                    modifier = Modifier.testTag("hero_total_study_time")
                 )
             }
 
-            if (isStudying) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .alpha(pulseAlpha)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                        Text(
-                            text = stringResource(R.string.timer_current_session).uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(1.dp))
+            // Permanently reserved empty space on the right: pops in ONLY when studying, zero shift!
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Bottom,
+                modifier = Modifier
+                    .alpha(sessionSlotAlpha)
+                    .padding(bottom = 3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .alpha(pulseAlpha)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
                     Text(
-                        text = LocalDay.formatDurationHms(currentSessionSeconds),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("current_session_timer_text")
+                        text = stringResource(R.string.timer_current_session).uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = LocalDay.formatDurationHms(currentSessionSeconds),
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("current_session_timer_text")
+                )
             }
         }
 
-        // Sleek full-width Start / Stop hairline bar (0.75dp delicate warm stone border)
+        // Compact crisp-corner Start / Stop hairline button
         val buttonBg by animateColorAsState(
             targetValue = if (isStudying) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -800,7 +760,7 @@ private fun FocusTimerPanel(
         )
         val buttonBorderColor by animateColorAsState(
             targetValue = if (isStudying) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -830,9 +790,9 @@ private fun FocusTimerPanel(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(
                         if (isStudying) R.string.timer_stop else R.string.timer_start
@@ -840,13 +800,112 @@ private fun FocusTimerPanel(
                     fontFamily = JetBrainsMonoFamily,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.1.sp,
+                    letterSpacing = 1.0.sp,
                     color = if (isStudying) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
                 )
+            }
+        }
+
+        // Permanently locked-height Exam D-Day Strip (presence/absence NEVER shifts screen elements)
+        Surface(
+            onClick = onOpenExams,
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("dday_slot_button")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (closestExam != null && closestExamBadge != null) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = closestExamBadge,
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = closestExam.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = LocalDay.formatExamShortDate(closestExam.examDate),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = stringResource(R.string.dday_manage_desc),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Text(
+                                text = "D-DAY",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.dday_empty_prompt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.dday_manage_desc),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }

@@ -69,6 +69,15 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidExam(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             isValidIsoDate(data.examDate) &&
+             data.createdAtMillis is int && data.createdAtMillis > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       // PII isolation: profile (containing email) is strictly owner-only
       allow get: if isOwner(userId) && isValidId(userId);
@@ -128,6 +137,27 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['studyDate', 'startTimeMillis', 'endTimeMillis', 'durationSeconds', 'label', 'note', 'manual', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /exams/{examId} {
+        allow get: if isOwner(userId) && isValidId(examId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(examId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'examDate', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'examDate', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         isValidExam(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(examId) &&
+                         isValidExam(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtMillis == existing().createdAtMillis &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'examDate', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(examId);
       }
     }
   }

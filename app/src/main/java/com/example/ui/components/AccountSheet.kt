@@ -60,14 +60,14 @@ fun AccountSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 18.dp)
         ) {
             Text(
                 text = stringResource(R.string.auth_account_title),
@@ -212,7 +212,7 @@ fun AccountSheet(
                     onDismiss()
                     onSignOut()
                 },
-                shape = RoundedCornerShape(100.dp),
+                shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                 modifier = Modifier
                     .fillMaxWidth()

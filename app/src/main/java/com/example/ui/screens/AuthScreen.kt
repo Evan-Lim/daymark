@@ -97,8 +97,8 @@ fun AuthScreen(
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -201,14 +201,14 @@ fun AuthScreen(
                         )
                     },
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(100.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .testTag("google_sign_in_button")
                 ) {
                     if (isLoading) {

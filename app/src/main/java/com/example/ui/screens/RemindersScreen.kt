@@ -67,6 +67,7 @@ import com.example.data.ReminderPreferences
 import com.example.reminder.NotificationHelper
 import com.example.ui.components.DaymarkTimePickerDialog
 import com.example.widget.DaymarkWidgetProvider
+import com.example.widget.FocusTimerWidgetProvider
 import kotlinx.coroutines.launch
 
 private enum class ActiveTimePicker {
@@ -148,8 +149,8 @@ fun RemindersScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
                     item(key = "notif_permission") {
@@ -221,6 +222,25 @@ fun RemindersScreen(
                         onPickTime = { activePicker = ActiveTimePicker.MORNING_OVERDUE },
                         switchTestTag = "morning_overdue_switch",
                         timeTestTag = "morning_overdue_time_button"
+                    )
+                }
+
+                item(key = "timer_widget_setup") {
+                    TimerWidgetSetupCard(
+                        onPinWidget = {
+                            val requested = FocusTimerWidgetProvider.requestPinWidget(context)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(
+                                        if (requested) {
+                                            R.string.snackbar_widget_pinned
+                                        } else {
+                                            R.string.snackbar_widget_pin_unsupported
+                                        }
+                                    )
+                                )
+                            }
+                        }
                     )
                 }
 
@@ -347,7 +367,7 @@ private fun ReminderScheduleCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 FilledTonalButton(
                     onClick = onPickTime,
-                    shape = RoundedCornerShape(100.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -480,7 +500,7 @@ private fun WidgetSetupCard(
 
             Button(
                 onClick = onPinWidget,
-                shape = RoundedCornerShape(100.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -491,6 +511,75 @@ private fun WidgetSetupCard(
             ) {
                 Text(
                     text = stringResource(R.string.pref_widget_pin_button),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerWidgetSetupCard(
+    onPinWidget: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.pref_timer_widget_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.pref_timer_widget_card_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onPinWidget,
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pin_timer_widget_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.pref_timer_widget_pin_button),
                     style = MaterialTheme.typography.labelLarge
                 )
             }

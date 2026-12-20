@@ -137,9 +137,27 @@
     <string name="pref_widget_pin_button">Add widget</string>
     <string name="pref_change_time">Change time</string>
 
-    <!-- Homescreen Widget -->
+    <!-- Homescreen Widgets -->
     <string name="widget_description">Interactive tick.sh checklist with overdue count and quick add</string>
     <string name="widget_quick_add_desc">Quick add task</string>
     <string name="widget_empty_text">All clear. Tap + to add a task.</string>
     <string name="widget_all_done_label">All clear</string>
+    <string name="timer_widget_description">Compact 2x1 tick.sh focus timer with one-tap start and stop</string>
+    <string name="timer_widget_today_label">TODAY</string>
+    <string name="timer_widget_studying_label">STUDYING</string>
+    <string name="timer_widget_toggle_desc">Start or stop focus timer</string>
+    <string name="pref_timer_widget_card_title">2×1 Focus timer widget</string>
+    <string name="pref_timer_widget_card_desc">See today’s focus time and start or stop the timer with one tap.</string>
+    <string name="pref_timer_widget_pin_button">Add 2×1 timer widget</string>
+
+    <!-- Exam D-Day -->
+    <string name="dday_title">Exam D-Days</string>
+    <string name="dday_empty_prompt">Tap to add exam date</string>
+    <string name="dday_add_button">Add exam</string>
+    <string name="dday_exam_name_hint">Exam name (e.g. Algorithms Final)</string>
+    <string name="dday_pick_date">Pick date</string>
+    <string name="dday_upcoming_section">Upcoming</string>
+    <string name="dday_past_section">Past</string>
+    <string name="dday_empty_sheet">No exam dates saved yet. Add your exams and the closest one will appear on your home screen.</string>
+    <string name="dday_manage_desc">Manage exam D-Day dates</string>
 </resources>

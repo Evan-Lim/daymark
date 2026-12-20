@@ -52,6 +52,20 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "studyDate", "startTimeMillis", "endTimeMillis", "durationSeconds", "label", "note", "manual", "createdAt", "updatedAt"]
+    },
+    "ExamDate": {
+      "title": "ExamDate",
+      "description": "User-saved exam D-Day date; the closest upcoming exam is featured on the Focus screen.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID matching parent userId." },
+        "title": { "type": "string", "description": "Exam title (e.g. Algorithms Final)." },
+        "examDate": { "type": "string", "description": "Target exam date in YYYY-MM-DD format." },
+        "createdAtMillis": { "type": "integer", "description": "Client creation epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "examDate", "createdAtMillis", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -66,6 +80,10 @@
     "/users/{userId}/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/FocusSession" },
       "description": "User's logged focus sessions for monthly heatmap stats and 5AM-5AM timeline."
+    },
+    "/users/{userId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamDate" },
+      "description": "User's saved exam D-Day dates."
     }
   }
 }

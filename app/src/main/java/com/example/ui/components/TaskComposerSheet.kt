@@ -135,15 +135,15 @@ fun TaskComposerSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
         ) {
             Text(
                 text = stringResource(
@@ -413,14 +413,14 @@ fun TaskComposerSheet(
                 Button(
                     onClick = submitAction,
                     enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(100.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(48.dp)
                         .testTag("save_task_button")
                 ) {
                     Text(
@@ -515,7 +515,7 @@ private fun ChoiceChip(
         } else {
             null
         },
-        shape = RoundedCornerShape(100.dp),
+        shape = MaterialTheme.shapes.small,
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,

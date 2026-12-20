@@ -169,7 +169,7 @@ fun TaskRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, top = 7.dp, end = 6.dp, bottom = 7.dp),
+                .padding(start = 2.dp, top = 4.dp, end = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DaymarkCheckbox(
@@ -218,23 +218,23 @@ fun TaskRowCard(
                     ) {
                         if (isOverdue && overdueLabel != null) {
                             Surface(
-                                shape = RoundedCornerShape(100.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.errorContainer
                             ) {
                                 Text(
                                     text = overdueLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         } else if (showDueChip && !task.completed) {
                             Surface(
-                                shape = RoundedCornerShape(100.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -255,11 +255,11 @@ fun TaskRowCard(
 
                         if (reminderText != null) {
                             Surface(
-                                shape = RoundedCornerShape(100.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -332,7 +332,7 @@ fun OverdueSectionContainer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -381,9 +381,9 @@ fun OverdueSectionContainer(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 overdueItems.forEach { item ->
                     TaskRowCard(
                         task = item.task,
@@ -443,7 +443,7 @@ fun EmptyTodayView(
 
         Button(
             onClick = onAddClick,
-            shape = RoundedCornerShape(100.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary

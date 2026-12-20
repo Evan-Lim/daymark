@@ -202,6 +202,21 @@ object LocalDay {
         return if (days <= 1) "Yesterday" else "$days days overdue"
     }
 
+    /** Formats target [examDateIso] relative to [todayIso]: "D-Day", "D-14", or "D+2". */
+    fun formatDdayBadge(examDateIso: String, todayIso: String = today()): String {
+        val daysUntil = daysBetween(todayIso, examDateIso)
+        return when {
+            daysUntil == 0 -> "D-Day"
+            daysUntil > 0 -> "D-$daysUntil"
+            else -> "D+${-daysUntil}"
+        }
+    }
+
+    fun formatExamShortDate(examDateIso: String): String {
+        val cal = parseToNoonCalendar(examDateIso)
+        return SimpleDateFormat("MMM d", Locale.getDefault()).format(cal.time)
+    }
+
     fun formatClockHms(nowMillis: Long = System.currentTimeMillis()): String {
         return SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(nowMillis))
     }

@@ -136,6 +136,32 @@ class TickCloudRepository(
         )
     }
 
+    fun observeExams(userId: String): Flow<List<CloudExam>> = flow {
+        requireSignedInUser(userId)
+        val path = "users/$userId/exams"
+        emitAll(
+            db.collection("users").document(userId).collection("exams")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudExam::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
     suspend fun syncTasksToLocalWidgetCache(tasks: List<CloudTask>) {
         val dao = localTaskDao ?: return
         val entities = tasks.map { task ->
@@ -516,6 +542,95 @@ class TickCloudRepository(
             require(sessionId.isNotBlank())
             db.collection("users").document(userId)
                 .collection("sessions").document(sessionId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createExam(
+        userId: String,
+        title: String,
+        examDate: String
+    ): Result<CloudExam> {
+        val path = "users/$userId/exams"
+        return try {
+            requireSignedInUser(userId)
+            val cleanTitle = title.trim().take(80)
+            require(cleanTitle.isNotEmpty()) { "Exam title must not be blank" }
+            val cleanDate = if (examDate.length == 10) examDate else LocalDay.today()
+            val nowMs = System.currentTimeMillis()
+            val docRef = db.collection("users").document(userId).collection("exams").document()
+            val payload = mapOf(
+                "userId" to userId,
+                "title" to cleanTitle,
+                "examDate" to cleanDate,
+                "createdAtMillis" to nowMs,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(
+                CloudExam(
+                    id = docRef.id,
+                    userId = userId,
+                    title = cleanTitle,
+                    examDate = cleanDate,
+                    createdAtMillis = nowMs
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateExam(
+        userId: String,
+        examId: String,
+        title: String,
+        examDate: String
+    ): Result<Unit> {
+        val path = "users/$userId/exams/$examId"
+        return try {
+            requireSignedInUser(userId)
+            require(examId.isNotBlank())
+            val cleanTitle = title.trim().take(80)
+            require(cleanTitle.isNotEmpty()) { "Exam title must not be blank" }
+            val cleanDate = if (examDate.length == 10) examDate else LocalDay.today()
+            db.collection("users").document(userId)
+                .collection("exams").document(examId)
+                .update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "examDate" to cleanDate,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteExam(userId: String, examId: String): Result<Unit> {
+        val path = "users/$userId/exams/$examId"
+        return try {
+            requireSignedInUser(userId)
+            require(examId.isNotBlank())
+            db.collection("users").document(userId)
+                .collection("exams").document(examId)
                 .delete()
                 .await()
             Result.success(Unit)

@@ -52,3 +52,15 @@ data class FocusSession(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CloudExam(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val examDate: String = LocalDay.today(),
+    val createdAtMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
