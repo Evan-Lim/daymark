@@ -201,5 +201,6 @@
     <string name="teams_admin_title">Moderation</string>
     <string name="teams_badge_owner_desc">Owner</string>
     <string name="teams_badge_admin_desc">Admin</string>
+    <string name="teams_toggle_simulated_desc">Toggle simulated study partners</string>
 </resources>
 

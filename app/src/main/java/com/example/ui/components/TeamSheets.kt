@@ -62,6 +62,7 @@ import com.example.data.BADGE_OWNER
 import com.example.data.ContentModerationValidator
 import com.example.data.LocalDay
 import com.example.data.PublicProfile
+import com.example.data.SimulatedStudyEngine
 import com.example.data.StudyTeam
 import com.example.ui.theme.JetBrainsMonoFamily
 
@@ -83,12 +84,13 @@ fun MemberProfileSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isSelf = member.uid == currentUserId
-    val canModerateTarget = viewerIsAdmin && !isSelf && member.badge != BADGE_OWNER &&
+    val isSimulated = SimulatedStudyEngine.isSimulatedUid(member.uid)
+    val canModerateTarget = !isSimulated && viewerIsAdmin && !isSelf && member.badge != BADGE_OWNER &&
         (viewerIsOwner || member.badge != BADGE_ADMIN)
-    val canKickFromCustomTeam = activeCustomTeam != null && !isSelf &&
+    val canKickFromCustomTeam = !isSimulated && activeCustomTeam != null && !isSelf &&
         member.uid != activeCustomTeam.creatorUid &&
         (activeCustomTeam.creatorUid == currentUserId || canModerateTarget)
-    val canToggleAdmin = viewerIsOwner && !isSelf && member.badge != BADGE_OWNER && !member.banned
+    val canToggleAdmin = !isSimulated && viewerIsOwner && !isSelf && member.badge != BADGE_OWNER && !member.banned
 
     val sevenDays = remember(todayIso) {
         (6 downTo 0).map { offset -> LocalDay.plusDays(todayIso, -offset) }

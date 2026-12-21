@@ -8,6 +8,8 @@ import com.example.data.AdminRecord
 import com.example.data.GLOBAL_TEAM_ID
 import com.example.data.LocalDay
 import com.example.data.PublicProfile
+import com.example.data.ReminderPreferencesRepository
+import com.example.data.SimulatedStudyEngine
 import com.example.data.StudyTeam
 import com.example.data.TeamPeriod
 import com.example.data.TeamsRepository
@@ -37,6 +39,8 @@ data class TeamsUiState(
     val isAdmin: Boolean = false,
     val myProfile: PublicProfile? = null,
     val globalMembers: List<PublicProfile> = emptyList(),
+    val simulatedMembers: List<PublicProfile> = emptyList(),
+    val showSimulatedLeaderboard: Boolean = true,
     val myTeams: List<StudyTeam> = emptyList(),
     val activeAdmins: List<AdminRecord> = emptyList(),
     val bannedMembers: List<PublicProfile> = emptyList(),
@@ -63,7 +67,7 @@ data class TeamsUiState(
 
     fun membersForTeam(teamId: String): List<PublicProfile> {
         val base = if (teamId == GLOBAL_TEAM_ID) {
-            globalMembers
+            if (showSimulatedLeaderboard) globalMembers + simulatedMembers else globalMembers
         } else {
             val team = myTeams.firstOrNull { it.id == teamId }
                 ?: allTeamsForAdmin.firstOrNull { it.id == teamId }
@@ -96,7 +100,8 @@ class TeamsViewModel(
     private val currentUserId: String,
     userEmail: String,
     isEmailVerified: Boolean,
-    private val repository: TeamsRepository
+    private val repository: TeamsRepository,
+    private val prefsRepository: ReminderPreferencesRepository
 ) : ViewModel() {
 
     private val isAppOwner: Boolean =
@@ -174,7 +179,8 @@ class TeamsViewModel(
     private data class FeedbackState(
         val isBusy: Boolean,
         val feedback: String?,
-        val error: String?
+        val error: String?,
+        val showSimulatedLeaderboard: Boolean
     )
 
     private val coreStreamsFlow = combine(
@@ -202,12 +208,17 @@ class TeamsViewModel(
         NavigationState(teamId, period, dateIso)
     }
 
+    private val showSimulatedFlow = prefsRepository.preferencesFlow
+        .map { it.showSimulatedLeaderboard }
+        .catch { emit(true) }
+
     private val feedbackFlow = combine(
         _isBusy,
         _feedbackMessage,
-        _errorMessage
-    ) { busy, feedback, error ->
-        FeedbackState(busy, feedback, error)
+        _errorMessage,
+        showSimulatedFlow
+    ) { busy, feedback, error, showSim ->
+        FeedbackState(busy, feedback, error, showSim)
     }
 
     val uiState: StateFlow<TeamsUiState> = combine(
@@ -218,12 +229,19 @@ class TeamsViewModel(
         tickerFlow
     ) { core, admin, nav, fb, nowMs ->
         val todayIso = LocalDay.studyDateForMillis(nowMs)
+        val simulated = if (fb.showSimulatedLeaderboard) {
+            SimulatedStudyEngine.buildProfiles(todayIso, nowMs)
+        } else {
+            emptyList()
+        }
         TeamsUiState(
             currentUserId = currentUserId,
             isAppOwner = isAppOwner,
             isAdmin = admin.isAdmin,
             myProfile = core.myProfile,
             globalMembers = core.globalMembers,
+            simulatedMembers = simulated,
+            showSimulatedLeaderboard = fb.showSimulatedLeaderboard,
             myTeams = core.myTeams,
             activeAdmins = core.activeAdmins,
             bannedMembers = admin.bannedMembers,
@@ -308,6 +326,18 @@ class TeamsViewModel(
 
     fun jumpSelectedDateToToday() {
         _selectedDateIso.value = LocalDay.today()
+    }
+
+    fun toggleSimulatedLeaderboard() {
+        viewModelScope.launch {
+            val next = !uiState.value.showSimulatedLeaderboard
+            prefsRepository.setShowSimulatedLeaderboard(next)
+            _feedbackMessage.value = if (next) {
+                "Study partners shown"
+            } else {
+                "Showing real members only"
+            }
+        }
     }
 
     fun updateMyPublicIdentity(displayName: String, bio: String, onSuccess: () -> Unit = {}) {

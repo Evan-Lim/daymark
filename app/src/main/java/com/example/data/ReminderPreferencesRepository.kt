@@ -21,7 +21,8 @@ data class ReminderPreferences(
     val dailyNudgeMinute: Int = 0,
     val morningOverdueEnabled: Boolean = false,
     val morningOverdueHour: Int = 9,
-    val morningOverdueMinute: Int = 0
+    val morningOverdueMinute: Int = 0,
+    val showSimulatedLeaderboard: Boolean = true
 )
 
 class ReminderPreferencesRepository(private val context: Context) {
@@ -32,6 +33,7 @@ class ReminderPreferencesRepository(private val context: Context) {
         val MORNING_OVERDUE_ENABLED = booleanPreferencesKey("morning_overdue_enabled")
         val MORNING_OVERDUE_HOUR = intPreferencesKey("morning_overdue_hour")
         val MORNING_OVERDUE_MINUTE = intPreferencesKey("morning_overdue_minute")
+        val SHOW_SIMULATED_LEADERBOARD = booleanPreferencesKey("show_simulated_leaderboard")
     }
 
     val preferencesFlow: Flow<ReminderPreferences> = context.reminderDataStore.data.map { prefs ->
@@ -41,7 +43,8 @@ class ReminderPreferencesRepository(private val context: Context) {
             dailyNudgeMinute = prefs[Keys.DAILY_NUDGE_MINUTE] ?: 0,
             morningOverdueEnabled = prefs[Keys.MORNING_OVERDUE_ENABLED] ?: false,
             morningOverdueHour = prefs[Keys.MORNING_OVERDUE_HOUR] ?: 9,
-            morningOverdueMinute = prefs[Keys.MORNING_OVERDUE_MINUTE] ?: 0
+            morningOverdueMinute = prefs[Keys.MORNING_OVERDUE_MINUTE] ?: 0,
+            showSimulatedLeaderboard = prefs[Keys.SHOW_SIMULATED_LEADERBOARD] ?: true
         )
     }
 
@@ -67,5 +70,9 @@ class ReminderPreferencesRepository(private val context: Context) {
             it[Keys.MORNING_OVERDUE_HOUR] = hour
             it[Keys.MORNING_OVERDUE_MINUTE] = minute
         }
+    }
+
+    suspend fun setShowSimulatedLeaderboard(enabled: Boolean) {
+        context.reminderDataStore.edit { it[Keys.SHOW_SIMULATED_LEADERBOARD] = enabled }
     }
 }

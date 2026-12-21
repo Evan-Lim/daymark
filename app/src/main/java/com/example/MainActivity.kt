@@ -259,7 +259,8 @@ private fun AuthenticatedTickApp(
                     currentUserId = user.uid,
                     userEmail = user.email ?: "",
                     isEmailVerified = user.isEmailVerified,
-                    repository = TeamsRepository(firestore)
+                    repository = TeamsRepository(firestore),
+                    prefsRepository = ReminderPreferencesRepository(appContext)
                 )
             }
         }
@@ -492,6 +493,7 @@ private fun AuthenticatedTickApp(
                                         onResetProfile = teamsViewModel::moderateResetProfile,
                                         onSetBanned = teamsViewModel::moderateSetBanned,
                                         onSetAdminRole = teamsViewModel::ownerSetAdminRole,
+                                        onToggleSimulatedLeaderboard = teamsViewModel::toggleSimulatedLeaderboard,
                                         onDismissFeedback = teamsViewModel::dismissFeedback,
                                         onDismissError = teamsViewModel::dismissError
                                     )

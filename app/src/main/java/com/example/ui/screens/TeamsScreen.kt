@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -97,6 +98,7 @@ fun TeamsScreen(
     onResetProfile: (String) -> Unit,
     onSetBanned: (String, Boolean) -> Unit,
     onSetAdminRole: (String, Boolean) -> Unit,
+    onToggleSimulatedLeaderboard: () -> Unit,
     onDismissFeedback: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
@@ -172,11 +174,13 @@ fun TeamsScreen(
                 todayIso = uiState.todayIso,
                 nowMillis = uiState.nowMillis,
                 currentUserId = uiState.currentUserId,
+                showSimulatedLeaderboard = uiState.showSimulatedLeaderboard,
                 onBack = onCloseTeamDetail,
                 onSelectPeriod = onSelectPeriod,
                 onStepDate = onStepDate,
                 onJumpToToday = onJumpToToday,
                 onOpenInvite = { showInviteSheet = true },
+                onToggleSimulatedLeaderboard = onToggleSimulatedLeaderboard,
                 onInspectMember = { inspectedMember = it }
             )
         }
@@ -243,8 +247,9 @@ fun TeamsScreen(
     }
 
     inspectedMember?.let { member ->
-        // Refresh from live list if available
+        // Refresh from live list if available (real or simulated)
         val liveMember = uiState.globalMembers.firstOrNull { it.uid == member.uid }
+            ?: uiState.simulatedMembers.firstOrNull { it.uid == member.uid }
             ?: uiState.bannedMembers.firstOrNull { it.uid == member.uid }
             ?: member
         MemberProfileSheet(
@@ -272,7 +277,7 @@ private fun TeamsOverviewContent(
     onOpenEditProfile: () -> Unit,
     onOpenAdminPanel: () -> Unit
 ) {
-    val globalCount = uiState.globalMembers.size
+    val globalCount = uiState.membersForTeam(GLOBAL_TEAM_ID).size
     val globalStudying = uiState.activeStudiersCount(GLOBAL_TEAM_ID)
 
     LazyColumn(
@@ -587,11 +592,13 @@ private fun TeamDetailContent(
     todayIso: String,
     nowMillis: Long,
     currentUserId: String,
+    showSimulatedLeaderboard: Boolean,
     onBack: () -> Unit,
     onSelectPeriod: (TeamPeriod) -> Unit,
     onStepDate: (Int) -> Unit,
     onJumpToToday: () -> Unit,
     onOpenInvite: () -> Unit,
+    onToggleSimulatedLeaderboard: () -> Unit,
     onInspectMember: (PublicProfile) -> Unit
 ) {
     val earliestIso = remember(todayIso) { LocalDay.plusDays(todayIso, -6) }
@@ -667,6 +674,19 @@ private fun TeamDetailContent(
                             imageVector = Icons.Outlined.Link,
                             contentDescription = stringResource(R.string.teams_share_invite_desc),
                             tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = onToggleSimulatedLeaderboard,
+                        modifier = Modifier.testTag("leaderboard_sim_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (showSimulatedLeaderboard) Icons.Outlined.Group
+                            else Icons.Outlined.PersonOutline,
+                            contentDescription = stringResource(R.string.teams_toggle_simulated_desc),
+                            tint = if (showSimulatedLeaderboard) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
