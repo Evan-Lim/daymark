@@ -31,16 +31,20 @@ class SimulatedStudyEngineTest {
             profilesRepeat.map { it.uid to it.todayStudySeconds }
         )
 
-        val elevenPlusCount = profiles.count {
-            it.studySecondsForPeriod(TeamPeriod.TODAY, studyDate, studyDate, endOfDayMs) >= 11L * 3600L
+        val eightPlusCount = profiles.count {
+            it.studySecondsForPeriod(TeamPeriod.TODAY, studyDate, studyDate, endOfDayMs) >= 8L * 3600L
         }
-        val ninePlusCount = profiles.count {
-            it.studySecondsForPeriod(TeamPeriod.TODAY, studyDate, studyDate, endOfDayMs) >= 9L * 3600L
+        val fivePlusCount = profiles.count {
+            it.studySecondsForPeriod(TeamPeriod.TODAY, studyDate, studyDate, endOfDayMs) >= 5L * 3600L
+        }
+        val maxDailySec = profiles.maxOf {
+            it.studySecondsForPeriod(TeamPeriod.TODAY, studyDate, studyDate, endOfDayMs)
         }
 
-        // Expect a strong cohort regularly hitting 11h+ and 9h+ daily
-        assertTrue("Expected at least 8 partners reaching 11h+, got $elevenPlusCount", elevenPlusCount >= 8)
-        assertTrue("Expected at least 22 partners reaching 9h+, got $ninePlusCount", ninePlusCount >= 22)
+        // Top grinders reach ~8-9h daily (capped <= 9h 25m) while lower tiers scale down naturally
+        assertTrue("Expected at least 6 partners reaching 8h+, got $eightPlusCount", eightPlusCount >= 6)
+        assertTrue("Expected at least 22 partners reaching 5h+, got $fivePlusCount", fivePlusCount >= 22)
+        assertTrue("Expected top partner <= 9h 25m, got ${maxDailySec}s", maxDailySec <= 9L * 3600L + 25L * 60L)
 
         // Verify blocks are strictly ordered and within [dayStart, dayEnd)
         val blocks = SimulatedStudyEngine.generateDayBlocksForTest("sim_01", studyDate)
@@ -75,6 +79,6 @@ class SimulatedStudyEngineTest {
         val monthly = sim01.studySecondsForPeriod(TeamPeriod.MONTHLY, studyDate, studyDate, midFirstBlock)
         assertTrue(sim01.recentDailySeconds.size >= 30)
         assertTrue(monthly >= weekly)
-        assertTrue(monthly > 50L * 3600L) // multiple weeks of 11h+ study in December
+        assertTrue(monthly > 35L * 3600L)
     }
 }

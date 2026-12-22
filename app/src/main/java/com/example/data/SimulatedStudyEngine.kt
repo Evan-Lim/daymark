@@ -27,9 +27,9 @@ object SimulatedStudyEngine {
         val minBreakMinutes: Int,
         val maxBreakMinutes: Int
     ) {
-        ULTRA(665, 815, 62, 112, 9, 21),   // ~11h 05m – 13h 35m
-        HEAVY(545, 660, 48, 92, 10, 22),   // ~9h 05m – 11h 00m
-        STEADY(335, 530, 35, 76, 12, 26)   // ~5h 35m – 8h 50m
+        ULTRA(465, 540, 50, 88, 12, 26),   // ~7h 45m – 9h 00m (top grinders)
+        HEAVY(335, 455, 40, 75, 14, 28),   // ~5h 35m – 7h 35m
+        STEADY(135, 325, 28, 62, 16, 34)   // ~2h 15m – 5h 25m
     }
 
     private enum class Chronotype(
@@ -60,11 +60,11 @@ object SimulatedStudyEngine {
     }
 
     private val PERSONAS: List<PersonaSpec> = listOf(
-        // --- 14 Ultra Grinders (11h+ daily target) ---
+        // --- 14 Top Grinders (8h–9h daily target) ---
         PersonaSpec("sim_01", "minji.k", "med school step 1 prep", StudyTier.ULTRA, Chronotype.EARLY_BIRD),
         PersonaSpec("sim_02", "daniel_c", "bar exam · quiet grind", StudyTier.ULTRA, Chronotype.EARLY_BIRD),
         PersonaSpec("sim_03", "haruto", "algorithms & systems", StudyTier.ULTRA, Chronotype.LATE_GRINDER),
-        PersonaSpec("sim_04", "jiyeon", "12h daily no excuses", StudyTier.ULTRA, Chronotype.EARLY_BIRD),
+        PersonaSpec("sim_04", "jiyeon", "8h daily · no excuses", StudyTier.ULTRA, Chronotype.EARLY_BIRD),
         PersonaSpec("sim_05", "aarav.m", "jee adv physics + math", StudyTier.ULTRA, Chronotype.DAY_BALANCED),
         PersonaSpec("sim_06", "claire_w", "mcat 520+ sprint", StudyTier.ULTRA, Chronotype.DAY_BALANCED),
         PersonaSpec("sim_07", "seojun", "csat · 5am club", StudyTier.ULTRA, Chronotype.EARLY_BIRD),
@@ -238,13 +238,13 @@ object SimulatedStudyEngine {
                 val factor = 0.58 + rng.nextInt(22) / 100.0
                 (baseTargetMin * factor * 60.0).toLong()
             }
-            // High-focus sprint day (~12%)
-            moodRoll >= 88 -> {
-                val factor = 1.04 + rng.nextInt(9) / 100.0
+            // High-focus sprint day (~10%)
+            moodRoll >= 90 -> {
+                val factor = 1.02 + rng.nextInt(5) / 100.0
                 (baseTargetMin * factor * 60.0).toLong()
             }
             else -> baseTargetMin * 60L + rng.nextInt(0, 59)
-        }.coerceAtMost(14L * 3600L) // Never exceed 14h in a day
+        }.coerceAtMost(9L * 3600L + 25L * 60L) // Top ceiling ~9h 25m on peak days
 
         val startOffsetMin = rng.nextInt(chrono.startOffsetMinRange.first, chrono.startOffsetMinRange.last)
         val hardEndMs = min(dayEndMs - 60_000L, dayStartMs + chrono.endOffsetMinMax * 60_000L)

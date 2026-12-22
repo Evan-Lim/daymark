@@ -39,7 +39,7 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 
 A ready-to-install debug APK is included directly in this repository:
 
-- [`releases/tick-sh-v6-debug.apk`](releases/tick-sh-v6-debug.apk)
+- [`releases/tick-sh-v7-debug.apk`](releases/tick-sh-v7-debug.apk)
 
 ---
 
