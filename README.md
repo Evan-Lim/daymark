@@ -40,7 +40,7 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 All three platforms connect to the exact same Firebase Firestore database and sync **tasks, focus sessions, Exam D-Days, Teams, and live studying status (including automatic dark mode)** in real time when signed in with the same Google account:
 
 - **Android APK**: [`releases/tick-sh-v8-debug.apk`](releases/tick-sh-v8-debug.apk)
-- **Windows Desktop (`.exe`)**: [`releases/tick-sh-windows-x64.exe`](releases/tick-sh-windows-x64.exe) — Standalone Windows x64 executable. Double-click to launch a frameless desktop window (`http://localhost:45781`) with persistent Google sign-in and zero installation required.
+- **Windows Desktop (`.exe`)**: [`releases/tick-sh-windows-x64.exe`](releases/tick-sh-windows-x64.exe) (5.3 MB native Windows GUI executable) or zipped [`releases/tick-sh-windows-x64.zip`](releases/tick-sh-windows-x64.zip) (2.3 MB) — Double-click to launch a frameless desktop window (`http://localhost:45781`) with no console window, persistent Google sign-in, and zero installation required.
 - **Static Website (Netlify Drag & Drop)**: [`web/`](web/) — Pure static HTML/CSS/ES-Modules with zero build step. Drag and drop the `web/` folder onto [Netlify Drop](https://app.netlify.com/drop) to publish immediately.
   > **One-time Firebase note for Netlify:** After deploying, add your new Netlify hostname (e.g., `your-site.netlify.app`) under **Firebase Console → Authentication → Settings → Authorized domains** for project `gen-lang-client-0318020251` so Google Sign-In works on your live domain. (`localhost` for the Windows `.exe` is already authorized by default.)
 
@@ -62,10 +62,10 @@ All three platforms connect to the exact same Firebase Firestore database and sy
    ```bash
    ./gradlew :app:testDebugUnitTest
    ```
-4. Rebuild the Windows `.exe` (optional, requires Node.js):
+4. Rebuild the Windows `.exe` (optional, requires Go 1.23+, or run the included GitHub Actions workflow `.github/workflows/build-windows.yml`):
    ```bash
-   mkdir -p /tmp/ticksh-win-build && cp windows/launcher.js windows/package.json /tmp/ticksh-win-build/ && cp -r web /tmp/ticksh-win-build/web
-   npx --yes @yao-pkg/pkg /tmp/ticksh-win-build/package.json --targets node22-win-x64 --compress GZip --output releases/tick-sh-windows-x64.exe
+   mkdir -p /tmp/ticksh-win-build && cp windows/main.go windows/go.mod /tmp/ticksh-win-build/ && cp -r web /tmp/ticksh-win-build/web
+   (cd /tmp/ticksh-win-build && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "$OLDPWD/releases/tick-sh-windows-x64.exe" .)
    ```
 
 ---

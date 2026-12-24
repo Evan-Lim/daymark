@@ -1,0 +1,32 @@
+name: Build Windows Desktop (.exe)
+
+on:
+  push:
+    paths:
+      - 'web/**'
+      - 'windows/**'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Cross-compile Windows x64 GUI executable
+        run: |
+          mkdir -p /tmp/ticksh-win-build
+          cp windows/main.go windows/go.mod /tmp/ticksh-win-build/
+          cp -r web /tmp/ticksh-win-build/web
+          cd /tmp/ticksh-win-build
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "$GITHUB_WORKSPACE/tick-sh-windows-x64.exe" .
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tick-sh-windows-x64
+          path: tick-sh-windows-x64.exe
