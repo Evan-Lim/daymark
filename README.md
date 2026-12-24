@@ -35,11 +35,14 @@ A minimalist, light-mode daily focus timer, task manager, statistics calendar, a
 
 ---
 
-## Download Pre-built APK
+## Downloads & Multi-Platform Sync (Android · Web · Windows)
 
-A ready-to-install debug APK is included directly in this repository:
+All three platforms connect to the exact same Firebase Firestore database and sync **tasks, focus sessions, Exam D-Days, Teams, and live studying status (including automatic dark mode)** in real time when signed in with the same Google account:
 
-- [`releases/tick-sh-v7-debug.apk`](releases/tick-sh-v7-debug.apk)
+- **Android APK**: [`releases/tick-sh-v8-debug.apk`](releases/tick-sh-v8-debug.apk)
+- **Windows Desktop (`.exe`)**: [`releases/tick-sh-windows-x64.exe`](releases/tick-sh-windows-x64.exe) — Standalone Windows x64 executable. Double-click to launch a frameless desktop window (`http://localhost:45781`) with persistent Google sign-in and zero installation required.
+- **Static Website (Netlify Drag & Drop)**: [`web/`](web/) — Pure static HTML/CSS/ES-Modules with zero build step. Drag and drop the `web/` folder onto [Netlify Drop](https://app.netlify.com/drop) to publish immediately.
+  > **One-time Firebase note for Netlify:** After deploying, add your new Netlify hostname (e.g., `your-site.netlify.app`) under **Firebase Console → Authentication → Settings → Authorized domains** for project `gen-lang-client-0318020251` so Google Sign-In works on your live domain. (`localhost` for the Windows `.exe` is already authorized by default.)
 
 ---
 
@@ -50,14 +53,19 @@ A ready-to-install debug APK is included directly in this repository:
    git clone https://github.com/<your-username>/tick-sh.git
    cd tick-sh
    ```
-2. Build the debug APK from the command line:
+2. Build the Android debug APK:
    ```bash
    ./gradlew :app:assembleDebug
    ```
    The output APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
-3. Run unit tests:
+3. Run Android unit tests:
    ```bash
    ./gradlew :app:testDebugUnitTest
+   ```
+4. Rebuild the Windows `.exe` (optional, requires Node.js):
+   ```bash
+   mkdir -p /tmp/ticksh-win-build && cp windows/launcher.js windows/package.json /tmp/ticksh-win-build/ && cp -r web /tmp/ticksh-win-build/web
+   npx --yes @yao-pkg/pkg /tmp/ticksh-win-build/package.json --targets node22-win-x64 --compress GZip --output releases/tick-sh-windows-x64.exe
    ```
 
 ---

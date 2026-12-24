@@ -441,9 +441,20 @@ class TickCloudRepository(
             var addedSecondsTotal = 0L
 
             val sessionsCol = db.collection("users").document(userId).collection("sessions")
-            for ((studyDate, segStart, segEnd) in segments) {
+            for ((idx, segment) in segments.withIndex()) {
+                val (studyDate, segStart, segEnd) = segment
                 val durationSec = ((segEnd - segStart) / 1000L).coerceAtLeast(1L).coerceAtMost(86400L)
-                val docRef = sessionsCol.document()
+                val docRef = if (manual) {
+                    sessionsCol.document()
+                } else {
+                    sessionsCol.document("auto_${startTimeMillis}_${idx}")
+                }
+                if (!manual) {
+                    val existingSnap = docRef.get().await()
+                    if (existingSnap.exists()) {
+                        continue
+                    }
+                }
                 val payload = mapOf(
                     "userId" to userId,
                     "studyDate" to studyDate,

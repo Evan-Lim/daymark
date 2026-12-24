@@ -1,0 +1,16 @@
+{
+  "name": "tick.sh — Focus & Study Tracker",
+  "short_name": "tick.sh",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F4",
+  "theme_color": "#4A6B53",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

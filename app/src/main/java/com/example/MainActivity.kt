@@ -272,16 +272,49 @@ private fun AuthenticatedTickApp(
     val vmQuickAdd by viewModel.openQuickAddRequest.collectAsStateWithLifecycle()
     val pendingInviteCode by pendingTeamInviteFlow.collectAsStateWithLifecycle()
 
+    var remoteProfileHydrated by remember(user.uid) { mutableStateOf(false) }
+
+    // Adopt remote Start/Stop state from Web/Windows in real time
+    LaunchedEffect(
+        teamsState.myProfile?.studying,
+        teamsState.myProfile?.activeSessionStartMillis,
+        teamsState.myProfile?.updatedAt
+    ) {
+        val profile = teamsState.myProfile
+        if (profile != null) {
+            viewModel.reconcileRemoteTimerState(
+                remoteStudying = profile.studying,
+                remoteStartMillis = profile.activeSessionStartMillis,
+                remoteUpdatedMillis = profile.updatedAt?.toDate()?.time
+            )
+            remoteProfileHydrated = true
+        }
+    }
+
+    // Fallback hydration timeout for brand-new accounts whose public profile is still being created
+    LaunchedEffect(user.uid) {
+        kotlinx.coroutines.delay(2_000L)
+        remoteProfileHydrated = true
+    }
+
     // Sync live focus status & 35-day study totals to public profile (never tasks, exams, or email)
     LaunchedEffect(
         uiState.isLoaded,
+        remoteProfileHydrated,
         uiState.isStudying,
         uiState.activeSessionStartMillis,
         uiState.todayIso,
         uiState.loggedTodaySeconds,
         uiState.recentDailyTotals
     ) {
-        if (uiState.isLoaded) {
+        val remote = teamsState.myProfile
+        val waitingToAdoptRemoteStart = remote != null &&
+            remote.studying &&
+            remote.activeSessionStartMillis != null &&
+            !uiState.isStudying &&
+            !viewModel.wasJustStoppedLocally(remote.activeSessionStartMillis)
+
+        if (uiState.isLoaded && remoteProfileHydrated && !waitingToAdoptRemoteStart) {
             teamsViewModel.syncMyStudyStatus(
                 studying = uiState.isStudying,
                 activeSessionStartMillis = uiState.activeSessionStartMillis,

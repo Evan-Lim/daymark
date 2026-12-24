@@ -1,0 +1,16 @@
+{
+  "name": "tick-sh-windows",
+  "version": "1.0.0",
+  "description": "Standalone Windows desktop executable for tick.sh with real-time cloud sync",
+  "main": "launcher.js",
+  "bin": "launcher.js",
+  "private": true,
+  "pkg": {
+    "assets": [
+      "web/**/*"
+    ],
+    "targets": [
+      "node22-win-x64"
+    ]
+  }
+}

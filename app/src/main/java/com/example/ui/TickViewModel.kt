@@ -168,6 +168,9 @@ class TickViewModel(
 
     private var recentlyDeletedTask: CloudTask? = null
     private var recentlyDeletedSession: FocusSession? = null
+    private var lastLocallyStoppedStartMs: Long? = null
+    private var confirmedRemoteStartMs: Long? = null
+    private var lastLocalStartWallMs: Long = 0L
 
     private val tickerFlow = flow {
         while (true) {
@@ -632,6 +635,9 @@ class TickViewModel(
     fun startFocusTimer() {
         viewModelScope.launch {
             val nowMs = System.currentTimeMillis()
+            lastLocalStartWallMs = nowMs
+            lastLocallyStoppedStartMs = null
+            confirmedRemoteStartMs = null
             activeTimerRepository.setRunning(currentUserId, nowMs)
             FocusTimerService.start(appContext, nowMs)
             FocusTimerWidgetProvider.refreshAll(appContext)
@@ -642,6 +648,10 @@ class TickViewModel(
         viewModelScope.launch {
             val active = activeTimerRepository.getCurrentState()
             val startMs = active.startTimeMillis
+            if (startMs != null) {
+                lastLocallyStoppedStartMs = startMs
+            }
+            confirmedRemoteStartMs = null
             activeTimerRepository.clear()
             FocusTimerService.stopSilent(appContext)
             if (startMs != null) {
@@ -665,6 +675,56 @@ class TickViewModel(
                 }
             }
             FocusTimerWidgetProvider.refreshAll(appContext)
+        }
+    }
+
+    fun wasJustStoppedLocally(startMillis: Long?): Boolean {
+        return startMillis != null && startMillis == lastLocallyStoppedStartMs
+    }
+
+    /**
+     * Reconciles Android's local active timer with the user's live studying state in
+     * `/publicProfiles/{uid}` so Start/Stop pressed on Web or Windows immediately
+     * reflects on Android (including dark mode, notification, and 2x1 widget).
+     */
+    fun reconcileRemoteTimerState(
+        remoteStudying: Boolean,
+        remoteStartMillis: Long?,
+        remoteUpdatedMillis: Long?
+    ) {
+        viewModelScope.launch {
+            val local = activeTimerRepository.getCurrentState()
+            val localRunning = local.isRunning && local.userId == currentUserId && local.startTimeMillis != null
+            val localStart = if (localRunning) local.startTimeMillis else null
+
+            if (remoteStudying && remoteStartMillis != null && remoteStartMillis > 0L) {
+                if (remoteStartMillis == lastLocallyStoppedStartMs) {
+                    // Stale echo of the session we just stopped locally; wait for server to settle.
+                    return@launch
+                }
+                confirmedRemoteStartMs = remoteStartMillis
+                if (!localRunning || localStart != remoteStartMillis) {
+                    activeTimerRepository.setRunning(currentUserId, remoteStartMillis)
+                    FocusTimerService.start(appContext, remoteStartMillis)
+                    FocusTimerWidgetProvider.refreshAll(appContext)
+                }
+            } else {
+                // Server reports not studying.
+                lastLocallyStoppedStartMs = null
+                if (localRunning && localStart != null) {
+                    val wasConfirmedOnServer = confirmedRemoteStartMs == localStart
+                    val updatedAfterLocalStart = remoteUpdatedMillis != null && remoteUpdatedMillis > localStart + 2_500L
+                    val pastGraceWindow = (System.currentTimeMillis() - lastLocalStartWallMs) > 4_000L
+                    if (wasConfirmedOnServer || (updatedAfterLocalStart && pastGraceWindow)) {
+                        confirmedRemoteStartMs = null
+                        activeTimerRepository.clear()
+                        FocusTimerService.stopSilent(appContext)
+                        FocusTimerWidgetProvider.refreshAll(appContext)
+                    }
+                } else {
+                    confirmedRemoteStartMs = null
+                }
+            }
         }
     }
 
